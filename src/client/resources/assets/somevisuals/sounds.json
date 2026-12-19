@@ -1,0 +1,14 @@
+{
+  "ui.switch": {
+    "sounds": ["somevisuals:ui/switch"]
+  },
+  "hitsound.click": {
+    "sounds": [{"name": "minecraft:ui.button.click", "type": "event"}]
+  },
+  "hitsound.bell": {
+    "sounds": [{"name": "minecraft:block.note_block.bell", "type": "event"}]
+  },
+  "hitsound.pop": {
+    "sounds": [{"name": "minecraft:entity.item.pickup", "type": "event"}]
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "somevisuals",
+  "version": "${version}",
+  "name": "Some Visuals",
+  "description": "Visual base client: glass Click GUI, HUD editor, custom shaders",
+  "authors": [
+    "Some Visuals"
+  ],
+  "contact": {},
+  "license": "All-Rights-Reserved",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.somevisuals.client.SomeVisualsClient"
+    ]
+  },
+  "accessWidener": "somevisuals.accesswidener",
+  "mixins": ["somevisuals.mixins.json"],
+  "depends": {
+    "fabricloader": ">=${loader_version}",
+    "fabric-api": "*",
+    "minecraft": "${minecraft_version}"
+  }
+}

@@ -1,0 +1,24 @@
+.gradle/
+build/
+out/
+run/
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+classes/
+
+# Local Netlify folder
+.netlify
+
+# Tauri / launcher build output
+launcher/src-tauri/target/
+launcher/src-tauri/gen/
+node_modules/
+
+# Update signing keys and local secrets (never commit)
+.keys/
+*.key
+*.pem
+.env

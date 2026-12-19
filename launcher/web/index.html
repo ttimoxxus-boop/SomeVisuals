@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Some Visuals Launcher</title>
+  <link rel="icon" type="image/png" href="assets/logo.png">
+  <link rel="stylesheet" href="style.css">
+  <style id="custom"></style>
+  <script src="app.js" defer></script>
+</head>
+<body>
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19.5c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><path d="M16 5.4a3 3 0 0 1 0 5.6M17.5 14.9c1.6.6 2.7 2.2 3 4.1"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path d="M12 3l8.5 4.7v8.6L12 21l-8.5-4.7V7.7z"/><path d="M3.5 7.7L12 12.4l8.5-4.7M12 12.4V21"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h8M16 7h4M4 17h4M12 17h8M4 12h2M10 12h10"/><circle cx="14" cy="7" r="2"/><circle cx="10" cy="17" r="2"/><circle cx="8" cy="12" r="2"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.8l2 2.2h7.2A2.5 2.5 0 0 1 21 9.7v7.3a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17z"/></symbol>
+  <symbol id="i-cube" viewBox="0 0 24 24"><path d="M12 2.8l8.2 4.6v9.2L12 21.2l-8.2-4.6V7.4z"/><path d="M3.8 7.4L12 12l8.2-4.6M12 12v9.2"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="2.6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9.5 7V4.8h5V7M6.5 7l.9 12.2h9.2L17.5 7M10 11v5M14 11v5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2.2"/><path d="M15.5 8.5V6.7a2 2 0 0 0-2-2H6.7a2 2 0 0 0-2 2v6.8a2 2 0 0 0 2 2h1.8"/></symbol>
+  <symbol id="i-external" viewBox="0 0 24 24"><path d="M13.5 5H19v5.5M19 5l-8 8M11 6H6.5A1.5 1.5 0 0 0 5 7.5v10A1.5 1.5 0 0 0 6.5 19h10a1.5 1.5 0 0 0 1.5-1.5V13"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.8"/><path d="M4.5 20c.8-4 3.6-6 7.5-6s6.7 2 7.5 6"/></symbol>
+  <symbol id="i-ms" viewBox="0 0 24 24"><path d="M3 3h8.4v8.4H3zM12.6 3H21v8.4h-8.4zM3 12.6h8.4V21H3zM12.6 12.6H21V21h-8.4z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4l9.2 15.5H2.8z"/><path d="M12 9.5v4.5M12 17h.01"/></symbol>
+  <symbol id="i-hud" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="8" height="6" rx="1.5"/><rect x="13.5" y="4.5" width="7" height="10" rx="1.5"/><path d="M3.5 14h8M3.5 17.5h5.5M13.5 17.5h7"/></symbol>
+  <symbol id="i-sky" viewBox="0 0 24 24"><path d="M4 17.5h16M6.5 13.5a5.5 5.5 0 0 1 11 0"/><path d="M12 4v2.2M5 6.7l1.6 1.6M19 6.7l-1.6 1.6"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3.5c.6 4.8 2.2 6.4 7 7-4.8.6-6.4 2.2-7 7-.6-4.8-2.2-6.4-7-7 4.8-.6 6.4-2.2 7-7z"/></symbol>
+  <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 17.5V6l9-2v10.5"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="15.5" cy="14.5" r="2.5"/></symbol>
+  <symbol id="i-config" viewBox="0 0 24 24"><path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h4l2 2.2h6a2.5 2.5 0 0 1 2.5 2.5v6.8a2.5 2.5 0 0 1-2.5 2.5H6a2.5 2.5 0 0 1-2.5-2.5z"/><path d="M8.5 12h7M8.5 15h4.5"/></symbol>
+</svg>
+
+<div id="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <img class="brand-logo" src="assets/logo.png" alt="">
+      <div class="brand-text"><strong>Some Visuals</strong><span>Launcher</span></div>
+    </div>
+
+    <button id="side-account" class="account-chip" type="button">
+      <span class="avatar avatar-sm" id="side-avatar">?</span>
+      <span class="chip-text"><strong id="side-name">Нет аккаунта</strong><small id="side-type">Нажми, чтобы войти</small></span>
+      <svg class="icon chip-arrow"><use href="#i-chevron"/></svg>
+    </button>
+
+    <nav class="nav" aria-label="Разделы">
+      <span class="nav-thumb" id="nav-thumb" aria-hidden="true"></span>
+      <button class="nav-item active" data-view="play"><svg class="icon"><use href="#i-play"/></svg><span>Играть</span></button>
+      <button class="nav-item" data-view="accounts"><svg class="icon"><use href="#i-users"/></svg><span>Аккаунты</span><span class="nav-count" id="nav-acc-count">0</span></button>
+      <button class="nav-item" data-view="mods"><svg class="icon"><use href="#i-box"/></svg><span>Моды и дополнения</span></button>
+      <button class="nav-item" data-view="settings"><svg class="icon"><use href="#i-settings"/></svg><span>Настройки</span></button>
+    </nav>
+
+    <p class="version-tag">v1.1.2 · 4 загрузчика</p>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="topbar-build">
+        <span class="tile tile-24" id="top-build-icon"></span>
+        <strong id="top-build-name">Some Visuals</strong>
+        <span class="topbar-meta" id="top-build-meta">1.21.11 · Fabric 0.20.1</span>
+      </div>
+      <div class="top-status" id="top-status"><span class="dot"></span><span id="head-status">Готово к запуску</span></div>
+    </header>
+
+    <main class="content">
+      <!-- ============ PLAY ============ -->
+      <section id="view-play" class="view">
+        <div class="page-head play-head">
+          <div>
+            <h1>Играть</h1>
+            <p class="sub" id="play-sub">Прямой запуск Minecraft 1.21.11 с Some Visuals: свой ClickGUI, HUD-виджеты, профили конфигов, Fast Exp и автокликер. Игра и Java скачиваются сами.</p>
+          </div>
+          <div class="keycap-hint" id="gui-hint">
+            <span class="keycap">Right Shift</span>
+            <span>ClickGUI</span>
+          </div>
+        </div>
+
+        <div class="section-head">
+          <h2>Сборка</h2>
+          <span class="section-note" id="build-note">Fabric 0.20.1</span>
+        </div>
+
+        <div class="profiles" role="group" aria-label="Выбор сборки">
+          <button type="button" class="profile-card profile-visuals selected" data-profile="visuals" aria-pressed="true">
+            <img class="profile-bg" src="assets/build-visuals.jpg" alt="">
+            <span class="profile-shade"></span>
+            <span class="tile tile-40 profile-tile has-logo"><img class="logo-img" src="assets/logo.png" alt=""></span>
+            <span class="profile-text">
+              <strong>Some Visuals</strong>
+              <small>1.21.11 · Fabric 0.20.1 · Sodium</small>
+            </span>
+            <img class="profile-mark" src="assets/logo.png" alt="">
+            <span class="profile-check"><svg class="icon"><use href="#i-check"/></svg></span>
+          </button>
+
+          <button type="button" class="profile-card profile-vanilla" data-profile="vanilla" aria-pressed="false">
+            <span class="tile tile-40 profile-tile"><svg class="icon"><use href="#i-cube"/></svg></span>
+            <span class="profile-text">
+              <strong>Vanilla</strong>
+              <small id="vanilla-card-meta">Любая версия Mojang · без модов</small>
+            </span>
+            <span class="profile-check"><svg class="icon"><use href="#i-check"/></svg></span>
+          </button>
+        </div>
+
+        <div class="play-cols">
+          <section class="panel">
+            <h2 class="panel-title">Запуск</h2>
+            <div class="launch-row">
+              <div class="field">
+                <label class="field-label" for="version">Версия Minecraft</label>
+                <div class="select-wrap">
+                  <select id="version" aria-label="Версия Minecraft"></select>
+                  <svg class="icon select-arrow"><use href="#i-chevron"/></svg>
+                </div>
+              </div>
+              <div class="field">
+                <span class="field-label">Аккаунт</span>
+                <button id="play-account" class="select-btn" type="button">
+                  <span class="avatar avatar-xs" id="play-avatar">?</span>
+                  <span class="select-btn-text">
+                    <span id="play-account-name">Добавить аккаунт</span>
+                    <small id="play-account-type">Не выбран</small>
+                  </span>
+                  <svg class="icon"><use href="#i-chevron"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="field loader-field" id="loader-field" hidden>
+              <span class="field-label" id="loader-label">Загрузчик</span>
+              <div class="segmented seg-thumbed loaders" id="loader-tabs" role="radiogroup" aria-labelledby="loader-label">
+                <span class="seg-thumb" aria-hidden="true"></span>
+                <button type="button" data-loader="" role="radio" class="active" aria-checked="true">Vanilla</button>
+                <button type="button" data-loader="fabric" role="radio" aria-checked="false">Fabric</button>
+                <button type="button" data-loader="forge" role="radio" aria-checked="false">Forge</button>
+                <button type="button" data-loader="neoforge" role="radio" aria-checked="false">NeoForge</button>
+                <button type="button" data-loader="quilt" role="radio" aria-checked="false">Quilt</button>
+              </div>
+              <p class="hint loader-hint" id="loader-hint"></p>
+            </div>
+            <dl class="fact-list">
+              <div class="fact-row"><dt>Java</dt><dd id="play-java">Проверяется…</dd></div>
+            </dl>
+            <p class="hint">Недостающие Java и файлы игры скачиваются автоматически при первом запуске.</p>
+          </section>
+
+          <section class="panel">
+            <h2 class="panel-title">Состав сборки</h2>
+            <dl class="fact-list" id="build-facts"></dl>
+            <p class="hint" id="build-hint"></p>
+          </section>
+        </div>
+
+        <div id="progress" class="progress-card" hidden>
+          <div class="progress-head">
+            <div class="progress-head-text">
+              <span id="progress-stage" class="stage">Подготовка</span>
+              <strong id="progress-message">…</strong>
+            </div>
+            <span id="progress-percent" class="percent">0%</span>
+          </div>
+          <div class="bar"><div id="progress-fill" class="bar-fill"></div></div>
+          <div id="progress-log" class="progress-log"></div>
+        </div>
+
+        <section class="panel showcase" id="visuals-showcase" aria-label="Some Visuals в игре">
+          <figure class="showcase-shot">
+            <div class="showcase-frame">
+              <img src="assets/menu-preview.jpg" alt="Главное меню Some Visuals в Minecraft: облака, горизонт и кнопки меню">
+            </div>
+            <figcaption>Главное меню Some Visuals в игре — облака, горизонт и настройки мода</figcaption>
+          </figure>
+          <div class="showcase-body">
+            <div class="showcase-head">
+              <img class="showcase-logo" src="assets/logo.png" alt="">
+              <div>
+                <h2>Внутри Some Visuals</h2>
+                <p class="hint">Настрой Minecraft под себя</p>
+              </div>
+            </div>
+            <ul class="feature-list">
+              <li class="feature-item">
+                <svg class="icon"><use href="#i-settings"/></svg>
+                <div><strong>ClickGUI на Right Shift</strong><small>Visuals, HUD и Utilities: ЛКМ включает модуль, ПКМ открывает настройки, СКМ ставит бинд</small></div>
+              </li>
+              <li class="feature-item">
+                <svg class="icon"><use href="#i-hud"/></svg>
+                <div><strong>HUD-виджеты</strong><small>Перетаскиваются мышью, позиции сохраняются автоматически</small></div>
+              </li>
+              <li class="feature-item">
+                <svg class="icon"><use href="#i-sky"/></svg>
+                <div><strong>Атмосфера</strong><small>Своё небо, туман и оттенок мира</small></div>
+              </li>
+              <li class="feature-item">
+                <svg class="icon"><use href="#i-spark"/></svg>
+                <div><strong>Эффекты</strong><small>Kill Effect со стилями и звуками, Target HUD, Skin Chams</small></div>
+              </li>
+              <li class="feature-item">
+                <svg class="icon"><use href="#i-music"/></svg>
+                <div><strong>Media Player</strong><small>Обложка, перемотка, оставшееся время и текст трека</small></div>
+              </li>
+              <li class="feature-item">
+                <svg class="icon"><use href="#i-config"/></svg>
+                <div><strong>Профили и утилиты</strong><small>Конфиги с автовыбором активного профиля, Fast Exp и автокликер Tape Mouse</small></div>
+              </li>
+            </ul>
+          </div>
+        </section>
+      </section>
+
+      <!-- ============ ACCOUNTS ============ -->
+      <section id="view-accounts" class="view" hidden>
+        <div class="page-head">
+          <h1>Аккаунты</h1>
+          <p class="sub">Вход через Microsoft или офлайн-ник. Игра запускается напрямую, официальный лаунчер не нужен.</p>
+        </div>
+
+        <div class="accounts-grid">
+          <div>
+            <div class="section-head">
+              <h2>Твои аккаунты</h2>
+              <span class="section-note" id="accounts-count">0</span>
+            </div>
+            <div id="accounts-list" class="accounts-list"></div>
+          </div>
+
+          <div class="add-col">
+            <div class="section-head"><h2>Добавить</h2></div>
+
+            <section class="panel add-card">
+              <div class="add-head">
+                <span class="tile tile-36"><svg class="icon"><use href="#i-ms"/></svg></span>
+                <h3>Microsoft</h3>
+              </div>
+              <p>Официальный вход для лицензии Minecraft Java Edition. Код подтверждения откроется в браузере.</p>
+              <button id="ms-login" class="btn primary-btn wide" type="button"><svg class="icon"><use href="#i-ms"/></svg>Войти через Microsoft</button>
+            </section>
+
+            <section class="panel add-card">
+              <div class="add-head">
+                <span class="tile tile-36"><svg class="icon"><use href="#i-user"/></svg></span>
+                <h3>Офлайн-аккаунт</h3>
+              </div>
+              <p>Никнейм без пароля и интернета. Подходит для одиночной игры и серверов offline-mode.</p>
+              <form id="offline-form" class="inline-form">
+                <input id="offline-name" maxlength="16" placeholder="Никнейм (3–16 символов)" autocomplete="off" spellcheck="false">
+                <button class="btn" type="submit"><svg class="icon"><use href="#i-plus"/></svg>Добавить</button>
+              </form>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ MODS ============ -->
+      <section id="view-mods" class="view" hidden>
+        <div class="page-head">
+          <h1>Моды и дополнения</h1>
+          <p class="sub">Каталог Modrinth для выбранной сборки. Зависимости ставятся автоматически, файлы проверяются по SHA-512.</p>
+        </div>
+
+        <div class="mods-toolbar">
+          <div class="kind-tabs seg-thumbed" id="kind-tabs" role="tablist">
+            <span class="seg-thumb" aria-hidden="true"></span>
+            <button type="button" data-kind="mod" class="active" role="tab" aria-selected="true">Моды</button>
+            <button type="button" data-kind="resourcepack" role="tab" aria-selected="false">Ресурспаки</button>
+            <button type="button" data-kind="shader" role="tab" aria-selected="false">Шейдеры</button>
+          </div>
+          <form id="search" class="search-box">
+            <svg class="icon"><use href="#i-search"/></svg>
+            <input id="query" type="search" maxlength="100" placeholder="Поиск в Modrinth" autocomplete="off">
+            <button class="btn" type="submit">Найти</button>
+          </form>
+          <span class="target-note">Сборка: <span id="mod-target-text">Some Visuals · 1.21.11</span></span>
+        </div>
+
+        <p id="mod-note" class="note" hidden></p>
+        <div id="results" class="results" aria-live="polite"></div>
+        <div class="pagination">
+          <button id="previous" class="btn ghost" type="button">Назад</button>
+          <span id="page" class="page-info"></span>
+          <button id="next" class="btn ghost" type="button">Вперёд</button>
+        </div>
+      </section>
+
+      <!-- ============ SETTINGS ============ -->
+      <section id="view-settings" class="view" hidden>
+        <div class="page-head">
+          <h1>Настройки</h1>
+          <p class="sub">Память, Java, оформление и папки. Всё хранится локально на этом компьютере.</p>
+        </div>
+
+        <div class="settings-grid">
+          <section class="panel setting-card">
+            <h2 class="panel-title">Память</h2>
+            <label class="range-row" for="ram"><span>Оперативная память</span><output id="ram-out">4 ГБ</output></label>
+            <input type="range" id="ram" min="1024" max="16384" step="512" value="4096">
+            <div class="range-scale"><span>1 ГБ</span><span>16 ГБ</span></div>
+            <p class="hint">Для комфортной игры с Some Visuals рекомендуется 4–8 ГБ.</p>
+          </section>
+
+          <section class="panel setting-card">
+            <h2 class="panel-title">Java</h2>
+            <label class="field-label" for="java-path">Путь к java.exe или javaw.exe</label>
+            <div class="inline-form">
+              <input id="java-path" placeholder="Автоопределение" spellcheck="false">
+              <button id="java-check" class="btn" type="button">Проверить</button>
+            </div>
+            <p class="hint" id="java-hint">Лаунчер сам подберёт подходящую Java для выбранной версии, а при необходимости скачает нужный JRE (8, 16–17, 21 или 25).</p>
+          </section>
+
+          <section class="panel setting-card wide">
+            <h2 class="panel-title">Оформление</h2>
+            <div class="theme-row">
+              <div>
+                <span class="field-label">Акцентный цвет</span>
+                <div class="swatches" id="swatches"></div>
+              </div>
+              <div>
+                <span class="field-label">Боковая панель</span>
+                <div class="segmented seg-thumbed" id="side-tabs">
+                  <span class="seg-thumb" aria-hidden="true"></span>
+                  <button type="button" data-side="left" class="active">Слева</button>
+                  <button type="button" data-side="right">Справа</button>
+                </div>
+              </div>
+              <label class="color-pick">Свой цвет <input type="color" id="accent" value="#8cc8ff"></label>
+            </div>
+            <label class="field-label" for="css">Своя CSS-тема</label>
+            <textarea id="css" spellcheck="false" maxlength="16000" placeholder=":root { --accent: #8cc8ff; }"></textarea>
+            <div class="row-actions">
+              <button id="apply" class="btn" type="button">Применить тему</button>
+              <button id="reset-theme" class="btn ghost" type="button">Сбросить</button>
+            </div>
+          </section>
+
+          <section class="panel setting-card wide">
+            <h2 class="panel-title">Папки</h2>
+            <div class="row-actions">
+              <button id="open-instance" class="btn" type="button"><svg class="icon"><use href="#i-folder"/></svg>Папка сборки</button>
+              <button id="open-mods" class="btn" type="button"><svg class="icon"><use href="#i-box"/></svg><span id="open-mods-label">Папка модов</span></button>
+            </div>
+          </section>
+        </div>
+
+        <div class="save-bar">
+          <span class="hint">Настройки применяются к следующему запуску.</span>
+          <button id="save-settings" class="btn primary-btn" type="button">Сохранить настройки</button>
+        </div>
+      </section>
+    </main>
+
+    <footer class="dock">
+      <div class="dock-build">
+        <span class="tile tile-32" id="dock-build-icon"></span>
+        <div class="dock-title">
+          <strong id="dock-build-name">Some Visuals</strong>
+          <span id="dock-build-meta">1.21.11 · Fabric 0.20.1</span>
+        </div>
+      </div>
+      <div class="dock-actions">
+        <button id="dock-mods" class="btn ghost dock-btn" type="button"><svg class="icon"><use href="#i-box"/></svg>Моды</button>
+        <button id="play-folder" class="btn ghost dock-btn" type="button"><svg class="icon"><use href="#i-folder"/></svg>Папка</button>
+        <button id="launch" class="play-btn" type="button">
+          <span id="launch-title">Играть</span>
+          <span class="spinner" id="launch-spinner" hidden></span>
+        </button>
+      </div>
+    </footer>
+  </div>
+</div>
+
+<div id="toasts" class="toasts" aria-live="polite"></div>
+
+<div id="modal" class="modal-backdrop" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="ms-title">
+    <button class="icon-btn modal-close" id="ms-cancel" type="button" aria-label="Закрыть"><svg class="icon"><use href="#i-x"/></svg></button>
+    <div class="ms-head">
+      <span class="tile tile-36"><svg class="icon"><use href="#i-ms"/></svg></span>
+      <div><h2 id="ms-title">Вход через Microsoft</h2><p class="hint">Осталось подтвердить вход в браузере</p></div>
+    </div>
+    <ol class="ms-steps">
+      <li>Открой страницу Microsoft и введи код ниже</li>
+      <li>Войди в аккаунт и подтверди доступ</li>
+      <li>Окно закроется автоматически — аккаунт будет добавлен</li>
+    </ol>
+    <div class="code-box">
+      <span id="ms-code">········</span>
+      <button id="ms-copy" class="icon-btn" type="button" title="Скопировать код" aria-label="Скопировать код"><svg class="icon"><use href="#i-copy"/></svg></button>
+    </div>
+    <div class="ms-actions">
+      <button id="ms-open" class="btn primary-btn wide" type="button"><svg class="icon"><use href="#i-external"/></svg>Открыть Microsoft</button>
+    </div>
+    <div class="ms-status"><span class="spinner"></span><span id="ms-status-text">Ожидаем подтверждение…</span></div>
+    <p id="ms-error" class="error-text" hidden></p>
+  </div>
+</div>
+</body>
+</html>

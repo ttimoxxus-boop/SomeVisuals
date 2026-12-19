@@ -1,0 +1,32 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Some Visuals Launcher",
+  "version": "1.1.2",
+  "identifier": "com.somevisuals.launcher",
+  "build": { "frontendDist": "../web" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [{ "title": "Some Visuals Launcher", "width": 1280, "height": 820, "minWidth": 980, "minHeight": 640, "center": true, "theme": "Dark" }],
+    "security": { "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' https://cdn.modrinth.com data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'" }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": ["icons/icon.ico"],
+    "publisher": "Some Visuals",
+    "copyright": "© 2026 Some Visuals",
+    "category": "Game",
+    "shortDescription": "Лаунчер Some Visuals и Minecraft",
+    "longDescription": "Лаунчер Some Visuals: запуск Minecraft 1.21.11 с модом Some Visuals (ClickGUI, HUD, профили конфигов, Fast Exp и автокликер), чистой Vanilla и сборок с Fabric, Forge, NeoForge и Quilt. Аккаунты Microsoft и офлайн, установка модов, ресурспаков и шейдеров с Modrinth.",
+    "windows": {
+      "nsis": {
+        "languages": ["Russian", "English"],
+        "displayLanguageSelector": false,
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "startMenuFolder": "Some Visuals",
+        "compression": "lzma"
+      }
+    }
+  }
+}
