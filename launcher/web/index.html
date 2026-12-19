@@ -36,6 +36,7 @@
   <symbol id="i-config" viewBox="0 0 24 24"><path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h4l2 2.2h6a2.5 2.5 0 0 1 2.5 2.5v6.8a2.5 2.5 0 0 1-2.5 2.5H6a2.5 2.5 0 0 1-2.5-2.5z"/><path d="M8.5 12h7M8.5 15h4.5"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v10.5M7.5 10.5L12 15l4.5-4.5M5 19h14"/></symbol>
   <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4.2h-4.2"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15.5" r="4"/><path d="M11 12.5L19.5 4M15.8 7.7l2.9 2.9M13 10.5l2 2"/></symbol>
 </svg>
 
 <div id="app">
@@ -55,6 +56,7 @@
       <span class="nav-thumb" id="nav-thumb" aria-hidden="true"></span>
       <button class="nav-item active" data-view="play"><svg class="icon"><use href="#i-play"/></svg><span>Играть</span></button>
       <button class="nav-item" data-view="accounts"><svg class="icon"><use href="#i-users"/></svg><span>Аккаунты</span><span class="nav-count" id="nav-acc-count">0</span></button>
+      <button class="nav-item" data-view="license"><svg class="icon"><use href="#i-key"/></svg><span>Лицензия</span><span class="nav-dot" id="nav-license-dot" hidden></span></button>
       <button class="nav-item" data-view="mods"><svg class="icon"><use href="#i-box"/></svg><span>Моды и дополнения</span></button>
       <button class="nav-item" data-view="settings"><svg class="icon"><use href="#i-settings"/></svg><span>Настройки</span></button>
     </nav>
@@ -64,7 +66,7 @@
         <svg class="icon"><use href="#i-download"/></svg>
         <span id="update-chip-text">Обновить лаунчер</span>
       </button>
-      <p class="version-tag" id="version-tag">v1.2.1 · 4 загрузчика</p>
+      <p class="version-tag" id="version-tag">v1.3.0 · 4 загрузчика</p>
     </div>
   </aside>
 
@@ -263,6 +265,60 @@
                 <input id="offline-name" maxlength="16" placeholder="Никнейм (3–16 символов)" autocomplete="off" spellcheck="false">
                 <button class="btn" type="submit"><svg class="icon"><use href="#i-plus"/></svg>Добавить</button>
               </form>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ LICENSE ============ -->
+      <section id="view-license" class="view" hidden>
+        <div class="page-head">
+          <h1>Лицензия</h1>
+          <p class="sub">Ключ привязывается к этому компьютеру при первой активации, а срок начинает идти с момента активации. Без действующего ключа Some Visuals не запускается — Vanilla и другие сборки работают как обычно.</p>
+        </div>
+
+        <div class="license-grid">
+          <section class="panel license-status" id="license-status-card" data-tone="idle" aria-live="polite">
+            <div class="license-state">
+              <span class="license-mark" aria-hidden="true"><svg class="icon"><use href="#i-key"/></svg></span>
+              <div class="license-state-text">
+                <span class="license-kicker">Статус ключа</span>
+                <h2 id="license-title">Проверяем ключ…</h2>
+              </div>
+            </div>
+            <p class="license-message" id="license-message"></p>
+            <dl class="fact-list license-facts" id="license-facts" hidden></dl>
+            <div class="license-actions" id="license-actions" hidden>
+              <button id="license-refresh" class="btn" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span id="license-refresh-label">Проверить сейчас</span></button>
+              <button id="license-forget" class="btn ghost" type="button" title="Убрать сохранённый ключ с этого компьютера. Привязка к ПК сохранится.">Забыть ключ</button>
+            </div>
+            <p class="hint license-note" id="license-note" hidden></p>
+          </section>
+
+          <div class="license-side">
+            <section class="panel license-activate">
+              <h2 class="panel-title" id="license-form-title">Активировать ключ</h2>
+              <form id="license-form" novalidate>
+                <label class="field-label" for="license-key">Ключ лицензии</label>
+                <div class="key-field">
+                  <span class="key-prefix" aria-hidden="true">SV</span>
+                  <input id="license-key" class="key-input" type="text" maxlength="23" placeholder="XXXXX-XXXXX-XXXXX-XXXXX" autocomplete="off" autocapitalize="characters" spellcheck="false">
+                </div>
+                <p class="hint" id="license-form-hint">Формат: SV-XXXXX-XXXXX-XXXXX-XXXXX. Ключ можно вставить целиком.</p>
+                <p id="license-error" class="error-text" hidden></p>
+                <div class="row-actions license-form-actions">
+                  <button id="license-submit" class="btn primary-btn" type="submit">Активировать</button>
+                </div>
+              </form>
+            </section>
+
+            <section class="panel license-help">
+              <h2 class="panel-title">Как это работает</h2>
+              <ul class="license-steps">
+                <li><strong>Один компьютер</strong><span>Ключ запоминает устройство при первой активации. На другом ПК он уже не сработает — сбросить привязку может только владелец ключей.</span></li>
+                <li><strong>Срок с активации</strong><span>Если ключ выдан на 30 дней, отсчёт начнётся в момент активации. Бессрочный ключ не истекает.</span></li>
+                <li><strong>Проверка при запуске</strong><span>Лаунчер проверяет ключ онлайн при запуске и перед игрой. Без интернета действует сохранённая проверка — до 3 суток.</span></li>
+              </ul>
             </section>
           </div>
         </div>

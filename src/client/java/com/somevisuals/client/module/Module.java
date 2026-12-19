@@ -1,6 +1,7 @@
 package com.somevisuals.client.module;
 
 import com.somevisuals.client.hud.Notifications;
+import com.somevisuals.client.license.LicenseManager;
 import com.somevisuals.client.module.setting.Setting;
 import org.lwjgl.glfw.GLFW;
 
@@ -31,7 +32,7 @@ public abstract class Module {
     }
 
     public void toggle() {
-        if (!toggleable) return;
+        if (!toggleable || !LicenseManager.isLicensed()) return;
         setEnabled(!enabled);
         ModuleManager.COLORS.click(enabled ? 1.22f : .82f);
     }
@@ -40,6 +41,7 @@ public abstract class Module {
 
     public void setEnabled(boolean enabled) {
         if (!toggleable || this.enabled == enabled) return;
+        if (enabled && !LicenseManager.isLicensed()) return;
         this.enabled = enabled;
         if (enabled) onEnable();
         else onDisable();
@@ -90,7 +92,7 @@ public abstract class Module {
     }
 
     public boolean isEnabled() {
-        return enabled;
+        return enabled && LicenseManager.isLicensed();
     }
 
     public int getKey() {

@@ -1,7 +1,9 @@
 package com.somevisuals.client;
 
 import com.somevisuals.client.gui.ClickGuiScreen;
+import com.somevisuals.client.gui.LicenseScreen;
 import com.somevisuals.client.hud.HudManager;
+import com.somevisuals.client.license.LicenseManager;
 import com.somevisuals.client.module.Module;
 import com.somevisuals.client.module.ModuleManager;
 import com.somevisuals.client.render.WorldEffects;
@@ -31,6 +33,7 @@ public class SomeVisualsClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        LicenseManager.initialize();
         ModuleManager.init();
         HudManager.register();
         Config.load();
@@ -48,6 +51,13 @@ public class SomeVisualsClient implements ClientModInitializer {
                 "key.somevisuals.clickgui", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT, CATEGORY));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            LicenseManager.tick();
+            if (!LicenseManager.isLicensed()) {
+                if (!(client.currentScreen instanceof LicenseScreen)) {
+                    client.setScreen(new LicenseScreen());
+                }
+                return;
+            }
             while (clickGuiKey.wasPressed()) {
                 if (client.currentScreen == null) client.setScreen(new ClickGuiScreen());
             }

@@ -38,6 +38,24 @@ const state = {
     percent: 0,
     installing: false,
   },
+  license: {
+    state: 'loading',
+    valid: false,
+    offline: false,
+    hasToken: false,
+    perpetual: false,
+    message: '',
+    keyMasked: '',
+    durationDays: null,
+    activatedAt: null,
+    expiresAt: null,
+    daysLeft: null,
+    tokenExpiresAt: null,
+    hwidShort: '',
+    tokenTtlNote: '',
+  },
+  licenseBusy: false,
+  licenseActivating: false,
 };
 
 let theme = { ...DEFAULT_THEME };
@@ -344,6 +362,7 @@ function renderPlay() {
         ['Загрузчик', 'Fabric 0.20.1'],
         ['Мод', 'Some Visuals (встроен)'],
         ['Зависимости', 'Fabric API, Sodium'],
+        ['Лицензия', licenseSummary()],
       ]
     : loader
       ? [
@@ -485,6 +504,24 @@ async function launchGame() {
     toast('Сначала добавь аккаунт: Microsoft или офлайн', 'warn');
     return;
   }
+  if (isVisuals()) {
+    setBusy(true);
+    setHeadStatus('busy', 'Проверка лицензии…');
+    let lic = null;
+    try {
+      lic = await invoke('license_refresh');
+    } catch (e) {
+      lic = state.license;
+    }
+    setBusy(false);
+    if (lic) applyLicense(lic);
+    if (!lic || !lic.valid) {
+      setHeadStatus('err', 'Лицензия не активна');
+      switchView('license');
+      toast((lic && lic.message) || 'Лицензия не активна. Введи ключ в разделе «Лицензия».', kindForLicense(lic), 6500);
+      return;
+    }
+  }
   if (state.view !== 'play') switchView('play');
   setBusy(true);
   setHeadStatus('busy', 'Запуск…');
@@ -517,8 +554,257 @@ async function launchGame() {
     appendLog(msg);
     setHeadStatus('err', 'Ошибка запуска');
     toast(msg, 'err', 6500);
+    if (isVisuals()) {
+      try {
+        const lic = await invoke('license_refresh');
+        if (lic) applyLicense(lic);
+        if (!lic || !lic.valid) {
+          setHeadStatus('err', 'Лицензия не активна');
+          switchView('license');
+        }
+      } catch (e) { /* ignore */ }
+    }
   } finally {
     setBusy(false);
+  }
+}
+
+/* ---------------- license ---------------- */
+const LICENSE_DATE = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+const LICENSE_DATETIME = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const LICENSE_TITLES = {
+  active: 'Лицензия активна',
+  none: 'Ключ не активирован',
+  expired: 'Срок действия истёк',
+  revoked: 'Ключ отозван',
+  offline_expired: 'Нужна проверка онлайн',
+  invalid: 'Ключ не подходит этому ПК',
+};
+
+function plural(n, one, few, many) {
+  const m10 = Math.abs(n) % 10;
+  const m100 = Math.abs(n) % 100;
+  if (m10 === 1 && m100 !== 11) return one;
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+  return many;
+}
+
+function daysText(n) {
+  return `${n} ${plural(n, 'день', 'дня', 'дней')}`;
+}
+
+function parseDate(value) {
+  if (!value) return null;
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function formatLicenseDate(value) {
+  const d = parseDate(value);
+  return d ? LICENSE_DATE.format(d) : '—';
+}
+
+function formatLicenseDateTime(value) {
+  const d = parseDate(value);
+  return d ? LICENSE_DATETIME.format(d) : '—';
+}
+
+function licenseTone(lic) {
+  if (!lic || lic.state === 'loading') return 'idle';
+  if (lic.valid) return lic.offline ? 'warn' : 'ok';
+  if (lic.state === 'none') return 'idle';
+  if (lic.state === 'offline_expired') return 'warn';
+  return 'err';
+}
+
+function kindForLicense(lic) {
+  return licenseTone(lic) === 'err' ? 'err' : 'warn';
+}
+
+function licenseSummary() {
+  const lic = state.license;
+  if (!lic || lic.state === 'loading') return 'Проверяется…';
+  if (lic.valid) {
+    if (lic.offline) return 'Активна · офлайн-проверка';
+    if (lic.perpetual) return 'Активна · бессрочно';
+    const d = Number(lic.daysLeft) || 0;
+    return `Активна · ${daysText(d)}`;
+  }
+  if (lic.state === 'none') return 'Не активирована';
+  if (lic.state === 'expired') return 'Срок истёк';
+  if (lic.state === 'revoked') return 'Отозвана';
+  if (lic.state === 'offline_expired') return 'Нужна проверка онлайн';
+  return 'Не активна';
+}
+
+function licenseBody(raw) {
+  let s = String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (s.length > 20 && s.startsWith('SV')) s = s.slice(2);
+  s = s.slice(0, 20);
+  let out = '';
+  for (let i = 0; i < s.length; i += 5) {
+    if (i) out += '-';
+    out += s.slice(i, i + 5);
+  }
+  return out;
+}
+
+function applyLicense(status) {
+  if (!status || typeof status !== 'object') return;
+  state.license = Object.assign({}, state.license, status);
+  renderLicense();
+  if (isVisuals()) renderPlay();
+}
+
+function setFacts(el, rows) {
+  el.replaceChildren(...rows.map(([label, value, mono]) => {
+    const row = document.createElement('div');
+    row.className = 'fact-row';
+    const dt = document.createElement('dt');
+    dt.textContent = label;
+    const dd = document.createElement('dd');
+    dd.textContent = value;
+    if (mono) dd.className = 'mono';
+    row.append(dt, dd);
+    return row;
+  }));
+}
+
+function renderLicense() {
+  const lic = state.license;
+  const tone = licenseTone(lic);
+  const loading = lic.state === 'loading';
+  const card = $('license-status-card');
+  if (!card) return;
+  card.dataset.tone = tone;
+
+  let title = LICENSE_TITLES[lic.state] || 'Лицензия не активна';
+  if (lic.state === 'active' && lic.offline) title = 'Лицензия активна · офлайн-проверка';
+  $('license-title').textContent = title;
+
+  let message = lic.message || '';
+  if (!message) {
+    if (lic.state === 'active') message = 'Ключ привязан к этому компьютеру. Можно запускать Some Visuals.';
+    else if (lic.state === 'none') message = 'Введи ключ лицензии справа — он активируется на этом ПК и запомнит его.';
+  }
+  $('license-message').textContent = message;
+
+  const factsEl = $('license-facts');
+  if (lic.hasToken) {
+    const rows = [];
+    if (lic.keyMasked) rows.push(['Ключ', lic.keyMasked, true]);
+    rows.push(['Срок', lic.perpetual ? 'Бессрочно' : `до ${formatLicenseDate(lic.expiresAt)}`]);
+    rows.push(['Осталось', lic.perpetual ? 'Не истекает' : (lic.daysLeft ? daysText(lic.daysLeft) : '—')]);
+    if (lic.hwidShort) rows.push(['Привязан к ПК', `${lic.hwidShort}…`, true]);
+    if (lic.tokenExpiresAt) rows.push(['Офлайн-проверка', `до ${formatLicenseDateTime(lic.tokenExpiresAt)}`]);
+    setFacts(factsEl, rows);
+    factsEl.hidden = false;
+  } else {
+    factsEl.hidden = true;
+    factsEl.replaceChildren();
+  }
+
+  const actions = $('license-actions');
+  actions.hidden = !lic.hasToken;
+  $('license-refresh').disabled = state.licenseBusy;
+  $('license-refresh-label').textContent = state.licenseBusy ? 'Проверяем…' : 'Проверить сейчас';
+  $('license-forget').disabled = state.licenseBusy;
+
+  const note = $('license-note');
+  if (lic.hasToken && lic.tokenTtlNote) {
+    note.textContent = lic.tokenTtlNote;
+    note.hidden = false;
+  } else {
+    note.hidden = true;
+  }
+
+  const dot = $('nav-license-dot');
+  if (dot) {
+    dot.hidden = loading || lic.valid;
+    dot.classList.toggle('err', tone === 'err');
+  }
+
+  const activating = state.licenseActivating;
+  $('license-form-title').textContent = lic.valid ? 'Сменить ключ' : 'Активировать ключ';
+  $('license-form-hint').textContent = lic.valid
+    ? 'Новый ключ заменит текущий на этом компьютере.'
+    : 'Формат: SV-XXXXX-XXXXX-XXXXX-XXXXX. Ключ можно вставить целиком.';
+  $('license-submit').disabled = activating;
+  $('license-key').disabled = activating;
+}
+
+async function refreshLicense(manual = false) {
+  if (state.licenseBusy) return state.license;
+  state.licenseBusy = true;
+  renderLicense();
+  try {
+    const res = await invoke('license_refresh');
+    applyLicense(res);
+    if (manual) {
+      if (res && res.valid) toast(res.offline ? 'Сервер недоступен — действует сохранённая проверка' : 'Лицензия проверена', res.offline ? 'warn' : 'ok', 3600);
+      else toast((res && res.message) || 'Лицензия не активна', kindForLicense(res), 5200);
+    }
+  } catch (err) {
+    if (manual) toast(`Не удалось проверить лицензию: ${err}`, 'err');
+  } finally {
+    state.licenseBusy = false;
+    renderLicense();
+  }
+  return state.license;
+}
+
+async function initLicense() {
+  try {
+    applyLicense(await invoke('license_status'));
+  } catch (err) { /* keep loading state */ }
+  refreshLicense(false);
+}
+
+async function submitLicense(event) {
+  event.preventDefault();
+  if (state.licenseActivating) return;
+  const input = $('license-key');
+  const body = licenseBody(input.value);
+  input.value = body;
+  const errorEl = $('license-error');
+  errorEl.hidden = true;
+  if (!/^[0-9A-Z]{5}(-[0-9A-Z]{5}){3}$/.test(body)) {
+    errorEl.textContent = 'Ключ должен состоять из 20 символов после SV, по 5 в четырёх группах. Пример: SV-XXXXX-XXXXX-XXXXX-XXXXX.';
+    errorEl.hidden = false;
+    input.focus();
+    return;
+  }
+  const btn = $('license-submit');
+  state.licenseActivating = true;
+  btn.disabled = true;
+  btn.textContent = 'Активируем…';
+  input.disabled = true;
+  try {
+    const res = await invoke('license_activate', { key: `SV-${body}` });
+    input.value = '';
+    applyLicense(res);
+    toast('Ключ активирован на этом компьютере', 'ok');
+  } catch (err) {
+    errorEl.textContent = String(err);
+    errorEl.hidden = false;
+    toast(String(err), 'err', 6000);
+  } finally {
+    state.licenseActivating = false;
+    btn.disabled = false;
+    btn.textContent = 'Активировать';
+    input.disabled = false;
+    renderLicense();
+  }
+}
+
+async function forgetLicense() {
+  if (state.licenseBusy) return;
+  try {
+    const res = await invoke('license_forget');
+    applyLicense(res);
+    toast('Ключ удалён с этого компьютера', 'info', 3400);
+  } catch (err) {
+    toast(String(err), 'err');
   }
 }
 
@@ -1236,6 +1522,16 @@ function bindEvents() {
   $('launch').onclick = launchGame;
   $('play-folder').onclick = () => openFolder('instance');
 
+  $('license-form').onsubmit = submitLicense;
+  $('license-key').oninput = () => {
+    const el = $('license-key');
+    const formatted = licenseBody(el.value);
+    if (el.value !== formatted) el.value = formatted;
+    $('license-error').hidden = true;
+  };
+  $('license-refresh').onclick = () => refreshLicense(true);
+  $('license-forget').onclick = forgetLicense;
+
   $('offline-form').onsubmit = submitOffline;
   $('ms-login').onclick = startMicrosoft;
   $('ms-cancel').onclick = closeMsModal;
@@ -1326,6 +1622,7 @@ async function init() {
   loadReleases();
   refreshJavaInfo();
   initUpdates();
+  initLicense();
   if (!isVisuals()) await refreshLoaders(currentVersion());
   updateNavThumb(false);
   placeVisibleThumbs(false);

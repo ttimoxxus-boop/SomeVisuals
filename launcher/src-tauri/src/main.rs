@@ -3,6 +3,7 @@
 mod auth;
 mod launch;
 mod library;
+mod license;
 mod store;
 
 use serde_json::{json, Value};
@@ -244,6 +245,9 @@ async fn launch_game(
 ) -> Result<Value, String> {
     let worker = app.clone();
     run(move || {
+        if visuals {
+            license::ensure_for_launch()?;
+        }
         let cfg = store::load_config();
         let base_account = cfg
             .accounts
@@ -277,6 +281,29 @@ async fn open_mods_folder(visuals: bool, loader: String, version: String) -> Res
     run(move || library::open_mods_folder(visuals, &loader, &version)).await
 }
 
+#[tauri::command]
+fn license_status() -> Value {
+    license::status()
+}
+
+#[tauri::command]
+async fn license_activate(key: String) -> Result<Value, String> {
+    run(move || license::activate(&key)).await
+}
+
+#[tauri::command]
+async fn license_refresh() -> Value {
+    match run(|| Ok::<Value, String>(license::refresh())).await {
+        Ok(status) => status,
+        Err(error) => license::fail_status(&error),
+    }
+}
+
+#[tauri::command]
+fn license_forget() -> Value {
+    license::forget()
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -301,7 +328,11 @@ fn main() {
             open_url,
             launch_game,
             open_folder,
-            open_mods_folder
+            open_mods_folder,
+            license_status,
+            license_activate,
+            license_refresh,
+            license_forget
         ])
         .run(tauri::generate_context!())
         .expect("Some Visuals Launcher failed to start");
