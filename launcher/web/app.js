@@ -29,6 +29,15 @@ const state = {
   msSession: null,
   loaders: null,
   loadersReq: 0,
+  update: {
+    phase: 'idle',
+    current: '',
+    version: '',
+    notes: '',
+    error: '',
+    percent: 0,
+    installing: false,
+  },
 };
 
 let theme = { ...DEFAULT_THEME };
@@ -1034,6 +1043,141 @@ function loadTheme() {
   applyTheme(false);
 }
 
+/* ---------------- updates ---------------- */
+function renderUpdates() {
+  const u = state.update;
+  const tag = $('version-tag');
+  if (tag && u.current) tag.textContent = `v${u.current} · 4 загрузчика`;
+  const title = $('update-title');
+  if (title) title.textContent = `Some Visuals Launcher${u.current ? ` ${u.current}` : ''}`;
+
+  const status = $('update-status');
+  const check = $('update-check');
+  const install = $('update-install');
+  const bar = $('update-bar');
+  const fill = $('update-fill');
+  const notes = $('update-notes');
+  const chip = $('update-chip');
+  const chipText = $('update-chip-text');
+  if (!status || !check || !install || !bar || !fill || !notes || !chip || !chipText) return;
+
+  const busy = u.phase === 'checking' || u.phase === 'downloading' || u.phase === 'installing';
+  let text = 'Проверка обновлений…';
+  if (u.phase === 'none') text = 'Установлена последняя версия.';
+  else if (u.phase === 'available') text = `Доступно обновление ${u.version}.`;
+  else if (u.phase === 'downloading') text = `Загрузка обновления ${u.version}… ${Math.round(u.percent)}%`;
+  else if (u.phase === 'installing') text = `Установка обновления ${u.version}. Лаунчер перезапустится автоматически.`;
+  else if (u.phase === 'error') text = `Не удалось проверить обновления: ${u.error}`;
+
+  status.textContent = text;
+  status.classList.toggle('error-text', u.phase === 'error');
+
+  check.disabled = busy;
+  check.innerHTML = u.phase === 'checking'
+    ? '<span class="spinner spinner-sm"></span>Проверка…'
+    : `${svgIcon('i-refresh')}Проверить обновления`;
+  install.hidden = u.phase !== 'available';
+  install.disabled = busy;
+
+  const showBar = u.phase === 'downloading' || u.phase === 'installing';
+  bar.hidden = !showBar;
+  fill.style.width = `${Math.max(0, Math.min(100, u.percent))}%`;
+
+  const noteText = (u.notes || '').trim();
+  notes.hidden = !noteText || !(u.phase === 'available' || u.phase === 'downloading' || u.phase === 'installing');
+  notes.textContent = noteText;
+
+  const showChip = u.phase === 'available' || u.phase === 'downloading' || u.phase === 'installing';
+  chip.hidden = !showChip;
+  chip.disabled = u.phase !== 'available';
+  if (u.phase === 'available') chipText.textContent = `Обновить до ${u.version}`;
+  else if (u.phase === 'downloading') chipText.textContent = `Загрузка обновления… ${Math.round(u.percent)}%`;
+  else if (u.phase === 'installing') chipText.textContent = 'Установка обновления…';
+}
+
+async function checkForUpdates(manual = false) {
+  const u = state.update;
+  if (u.phase === 'checking' || u.phase === 'downloading' || u.phase === 'installing') return;
+  u.phase = 'checking';
+  u.error = '';
+  renderUpdates();
+  try {
+    const res = await invoke('check_update');
+    u.current = res.current || u.current;
+    if (res.available) {
+      u.phase = 'available';
+      u.version = res.version || '';
+      u.notes = res.notes || '';
+      if (manual) toast(`Доступно обновление ${u.version}`, 'ok', 3600);
+    } else {
+      u.phase = 'none';
+      u.version = '';
+      u.notes = '';
+      if (manual) toast('Установлена последняя версия', 'ok', 2600);
+    }
+  } catch (err) {
+    console.error('update check failed', err);
+    u.phase = 'error';
+    u.error = 'нет связи с GitHub';
+    if (manual) toast(`Не удалось проверить обновления: ${u.error}`, 'err', 6000);
+  }
+  renderUpdates();
+}
+
+async function startUpdate() {
+  const u = state.update;
+  if (u.phase !== 'available') return;
+  u.phase = 'downloading';
+  u.percent = 0;
+  u.error = '';
+  renderUpdates();
+  toast(`Загрузка обновления ${u.version}…`, 'info', 3000);
+  try {
+    await invoke('install_update');
+    u.phase = 'installing';
+    u.percent = 100;
+    u.installing = true;
+    renderUpdates();
+  } catch (err) {
+    if (u.installing || u.phase === 'installing') return;
+    console.error('update install failed', err);
+    u.phase = 'available';
+    u.percent = 0;
+    renderUpdates();
+    toast('Не удалось установить обновление. Проверь подключение и попробуй ещё раз.', 'err', 6500);
+  }
+}
+
+function listenUpdates() {
+  try {
+    window.__TAURI__.event.listen('update-progress', event => {
+      const p = event && event.payload;
+      if (!p) return;
+      const u = state.update;
+      if (p.stage === 'installing') {
+        u.phase = 'installing';
+        u.percent = 100;
+        u.installing = true;
+      } else if (u.phase === 'downloading') {
+        if (p.total) u.percent = Math.min(100, (Number(p.downloaded) || 0) / Number(p.total) * 100);
+        else u.percent = Math.min(95, u.percent + 1);
+      }
+      renderUpdates();
+    });
+  } catch (e) { /* ignore */ }
+}
+
+async function initUpdates() {
+  try {
+    const current = await invoke('app_version');
+    if (current) {
+      state.update.current = String(current);
+      renderUpdates();
+    }
+  } catch (e) { /* ignore */ }
+  checkForUpdates(false);
+}
+
 /* ---------------- navigation / bindings ---------------- */
 function switchView(view) {
   state.view = view;
@@ -1125,6 +1269,13 @@ function bindEvents() {
   $('open-instance').onclick = () => openFolder('instance');
   $('open-mods').onclick = () => openFolder('mods');
 
+  $('update-check').onclick = () => checkForUpdates(true);
+  $('update-install').onclick = startUpdate;
+  $('update-chip').onclick = () => {
+    if (state.update.phase === 'available') startUpdate();
+    else switchView('settings');
+  };
+
   $('accent').oninput = () => { theme.accent = $('accent').value; applyTheme(); };
   document.querySelectorAll('#side-tabs button').forEach(btn => {
     btn.onclick = () => { theme.side = btn.dataset.side; applyTheme(); };
@@ -1159,6 +1310,7 @@ async function init() {
   loadTheme();
   bindEvents();
   listenProgress();
+  listenUpdates();
   try {
     await refreshState();
   } catch (err) {
@@ -1166,6 +1318,7 @@ async function init() {
   }
   loadReleases();
   refreshJavaInfo();
+  initUpdates();
   if (!isVisuals()) await refreshLoaders(currentVersion());
   updateNavThumb(false);
   placeVisibleThumbs(false);

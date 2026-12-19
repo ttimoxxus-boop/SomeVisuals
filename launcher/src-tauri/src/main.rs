@@ -5,7 +5,96 @@ mod launch;
 mod library;
 mod store;
 
-use serde_json::Value;
+use serde_json::{json, Value};
+use std::{sync::Mutex, time::Duration};
+use tauri::{Emitter, State};
+use tauri_plugin_updater::{Update, UpdaterExt};
+
+struct PendingUpdate(Mutex<Option<Update>>);
+
+#[tauri::command]
+fn app_version() -> String {
+    env!("CARGO_PKG_VERSION").to_string()
+}
+
+#[tauri::command]
+async fn check_update(
+    app: tauri::AppHandle,
+    pending: State<'_, PendingUpdate>,
+) -> Result<Value, String> {
+    let updater = app
+        .updater_builder()
+        .timeout(Duration::from_secs(20))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let update = updater.check().await.map_err(|e| e.to_string())?;
+    let current = env!("CARGO_PKG_VERSION").to_string();
+    let mut slot = pending
+        .0
+        .lock()
+        .map_err(|_| "Состояние обновления недоступно".to_string())?;
+    match update {
+        Some(update) => {
+            let info = json!({
+                "available": true,
+                "current": current,
+                "version": update.version,
+                "notes": update.body.clone().unwrap_or_default(),
+                "date": update.date.map(|date| date.to_string()),
+            });
+            *slot = Some(update);
+            Ok(info)
+        }
+        None => {
+            *slot = None;
+            Ok(json!({ "available": false, "current": current }))
+        }
+    }
+}
+
+#[tauri::command]
+async fn install_update(
+    app: tauri::AppHandle,
+    pending: State<'_, PendingUpdate>,
+) -> Result<Value, String> {
+    let update = {
+        let mut slot = pending
+            .0
+            .lock()
+            .map_err(|_| "Состояние обновления недоступно".to_string())?;
+        slot.take()
+    }
+    .ok_or_else(|| "Обновление не найдено. Нажми «Проверить обновления» ещё раз.".to_string())?;
+
+    let mut downloaded: u64 = 0;
+    let progress_app = app.clone();
+    let finish_app = app.clone();
+    let result = update
+        .clone()
+        .download_and_install(
+            move |chunk, total| {
+                downloaded += chunk as u64;
+                let _ = progress_app.emit(
+                    "update-progress",
+                    json!({ "stage": "downloading", "downloaded": downloaded, "total": total }),
+                );
+            },
+            move || {
+                let _ = finish_app.emit("update-progress", json!({ "stage": "installing" }));
+            },
+        )
+        .await;
+
+    match result {
+        Ok(()) => Ok(json!({ "installing": true })),
+        Err(err) => {
+            if let Ok(mut slot) = pending.0.lock() {
+                *slot = Some(update);
+            }
+            Err(err.to_string())
+        }
+    }
+}
 
 async fn run<T: Send + 'static>(
     task: impl FnOnce() -> Result<T, String> + Send + 'static,
@@ -178,7 +267,12 @@ async fn open_mods_folder(visuals: bool, loader: String, version: String) -> Res
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(PendingUpdate(Mutex::new(None)))
         .invoke_handler(tauri::generate_handler![
+            app_version,
+            check_update,
+            install_update,
             state,
             releases,
             catalog,

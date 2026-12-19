@@ -123,11 +123,27 @@ body.right .sidebar { order: 2; border-right: 0; border-left: 1px solid var(--bo
 }
 .nav-item.active .nav-count { color: var(--text-2); }
 
+.side-foot { margin-top: auto; display: flex; flex-direction: column; gap: 8px; padding-top: 12px; }
 .version-tag {
-  margin-top: auto; padding: 8px 8px 0;
+  padding: 0 8px;
   font-family: var(--mono); font-size: 11.5px; color: var(--muted);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+.update-chip {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  padding: 8px 10px; border-radius: var(--radius);
+  font-size: 12.5px; font-weight: 500; text-align: left; line-height: 1.3;
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  transition: background-color 0.15s var(--ease), border-color 0.15s var(--ease), transform 0.1s var(--ease);
+}
+.update-chip .icon { width: 16px; height: 16px; color: var(--accent); }
+.update-chip:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface));
+  border-color: color-mix(in srgb, var(--accent) 42%, transparent);
+}
+.update-chip:active:not(:disabled) { transform: scale(0.98); }
 
 /* ---------- main column ---------- */
 .main {
@@ -563,6 +579,12 @@ input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 5px; }
   display: flex; align-items: center; justify-content: space-between; gap: 16px;
   margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border);
 }
+.update-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.update-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.update-info strong { font-size: 14px; font-weight: 500; }
+#update-status.error-text { margin-top: 0; }
+.update-bar { width: 100%; }
+.update-notes { white-space: pre-line; }
 
 /* ---------- toasts / modal ---------- */
 .toasts { position: fixed; right: 20px; bottom: 80px; z-index: 60; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
