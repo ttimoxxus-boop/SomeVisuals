@@ -1,5 +1,6 @@
 use crate::store::{
-    error, instance_dir, safe_id, valid_loader, write_atomic, Result, VERSION, WRITES,
+    error, resolve_instance, safe_id, valid_loader, write_atomic, InstanceTarget, Result,
+    VERSION, WRITES,
 };
 use reqwest::blocking::Client;
 use serde_json::{json, Value};
@@ -82,31 +83,25 @@ fn destination(kind: &str) -> Result<(&'static str, &'static str)> {
     }
 }
 
-fn effective_loader(visuals: bool, loader: &str) -> Result<&'static str> {
-    if visuals {
-        return Ok("fabric");
-    }
-    if !valid_loader(loader) {
-        return Err("Некорректный загрузчик".into());
-    }
-    Ok(match loader {
-        "fabric" => "fabric",
-        "forge" => "forge",
-        "neoforge" => "neoforge",
-        "quilt" => "quilt",
-        _ => "",
-    })
-}
-
-fn check_target(kind: &str, visuals: bool, loader: &str, version: &str) -> Result<&'static str> {
+fn check_target(kind: &str, target: &InstanceTarget) -> Result<&'static str> {
     destination(kind)?;
-    if !safe_id(version) {
-        return Err("Некорректная версия Minecraft".into());
-    }
-    if visuals && version != VERSION {
+    if target.visuals && target.version != VERSION {
         return Err("Some Visuals поддерживает только Minecraft 1.21.11".into());
     }
-    let loader = effective_loader(visuals, loader)?;
+    if !valid_loader(&target.loader) {
+        return Err("Некорректный загрузчик".into());
+    }
+    let loader = if target.visuals {
+        "fabric"
+    } else {
+        match target.loader.as_str() {
+            "fabric" => "fabric",
+            "forge" => "forge",
+            "neoforge" => "neoforge",
+            "quilt" => "quilt",
+            _ => "",
+        }
+    };
     if kind == "mod" && loader.is_empty() {
         return Err(
             "Моды доступны только в Some Visuals или в сборке с загрузчиком (Fabric, Forge, NeoForge, Quilt)"
@@ -121,13 +116,15 @@ pub fn catalog(
     kind: &str,
     page: u32,
     visuals: bool,
+    build: &str,
     loader: &str,
     version: &str,
 ) -> Result<Value> {
-    let loader = check_target(kind, visuals, loader, version)?;
+    let target = resolve_instance(visuals, build, version, loader)?;
+    let loader = check_target(kind, &target)?;
     let mut facets = vec![
         vec![format!("project_type:{kind}")],
-        vec![format!("versions:{version}")],
+        vec![format!("versions:{}", target.version)],
     ];
     if kind == "mod" {
         facets.push(vec![format!("categories:{loader}")]);
@@ -145,14 +142,14 @@ pub fn catalog(
         .and_then(|r| r.error_for_status())
         .and_then(|r| r.json())
         .map_err(error)?;
-    let base = instance_dir(visuals, version, loader)?;
+    let base = &target.dir;
     if let Some(hits) = result["hits"].as_array_mut() {
         for hit in hits {
             let id = text(hit, "project_id");
             hit["installed"] = json!(
                 safe_id(id)
                     && (base.join("installed").join(id).exists()
-                        || (visuals && kind == "mod" && id == "AANobbMI"))
+                        || (target.visuals && kind == "mod" && id == "AANobbMI"))
             );
         }
     }
@@ -294,14 +291,16 @@ pub fn install(
     project: &str,
     kind: &str,
     visuals: bool,
+    build: &str,
     loader: &str,
     version: &str,
 ) -> Result<usize> {
-    check_target(kind, visuals, loader, version)?;
+    let target = resolve_instance(visuals, build, version, loader)?;
+    check_target(kind, &target)?;
     if !safe_id(project) {
         return Err("Некорректный проект Modrinth".into());
     }
-    install_files(&client()?, project, kind, visuals, loader, version)
+    install_resolved(&client()?, project, kind, &target)
 }
 
 pub fn install_files(
@@ -309,13 +308,25 @@ pub fn install_files(
     project: &str,
     kind: &str,
     visuals: bool,
+    build: &str,
     loader: &str,
     version: &str,
 ) -> Result<usize> {
-    let loader = check_target(kind, visuals, loader, version)?;
+    let target = resolve_instance(visuals, build, version, loader)?;
+    check_target(kind, &target)?;
+    install_resolved(client, project, kind, &target)
+}
+
+fn install_resolved(
+    client: &Client,
+    project: &str,
+    kind: &str,
+    target: &InstanceTarget,
+) -> Result<usize> {
+    let loader = check_target(kind, target)?;
     let _guard = WRITES.lock().map_err(error)?;
     let (directory, _) = destination(kind)?;
-    let base = instance_dir(visuals, version, loader)?;
+    let base = &target.dir;
     let mut files = Vec::new();
     resolve(
         client,
@@ -323,8 +334,8 @@ pub fn install_files(
         "",
         kind,
         loader,
-        visuals,
-        version,
+        target.visuals,
+        &target.version,
         &mut HashMap::new(),
         &mut files,
     )?;
@@ -370,8 +381,9 @@ pub fn install_files(
     Ok(files.len())
 }
 
-pub fn open_folder(visuals: bool, loader: &str, version: &str) -> Result<()> {
-    let path = instance_dir(visuals, version, loader)?;
+pub fn open_folder(visuals: bool, build: &str, loader: &str, version: &str) -> Result<()> {
+    let target = resolve_instance(visuals, build, version, loader)?;
+    let path = target.dir;
     fs::create_dir_all(&path).map_err(error)?;
     std::process::Command::new("explorer.exe")
         .arg(&path)
@@ -380,9 +392,9 @@ pub fn open_folder(visuals: bool, loader: &str, version: &str) -> Result<()> {
     Ok(())
 }
 
-pub fn open_mods_folder(visuals: bool, loader: &str, version: &str) -> Result<()> {
-    let loader = effective_loader(visuals, loader)?;
-    let path = instance_dir(visuals, version, loader)?.join(if visuals || !loader.is_empty() {
+pub fn open_mods_folder(visuals: bool, build: &str, loader: &str, version: &str) -> Result<()> {
+    let target = resolve_instance(visuals, build, version, loader)?;
+    let path = target.dir.join(if target.visuals || !target.loader.is_empty() {
         "mods"
     } else {
         "resourcepacks"

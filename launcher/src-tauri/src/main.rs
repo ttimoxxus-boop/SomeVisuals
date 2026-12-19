@@ -281,10 +281,11 @@ async fn catalog(
     kind: String,
     page: u32,
     visuals: bool,
+    build: String,
     loader: String,
     version: String,
 ) -> Result<Value, String> {
-    run(move || library::catalog(&query, &kind, page, visuals, &loader, &version)).await
+    run(move || library::catalog(&query, &kind, page, visuals, &build, &loader, &version)).await
 }
 
 #[tauri::command]
@@ -292,10 +293,11 @@ async fn install(
     project: String,
     kind: String,
     visuals: bool,
+    build: String,
     loader: String,
     version: String,
 ) -> Result<usize, String> {
-    run(move || library::install(&project, &kind, visuals, &loader, &version)).await
+    run(move || library::install(&project, &kind, visuals, &build, &loader, &version)).await
 }
 
 #[tauri::command]
@@ -339,6 +341,7 @@ async fn save_settings(
     profile: String,
     version: String,
     loader: String,
+    build: String,
 ) -> Result<Value, String> {
     run(move || {
         if !(512..=65536).contains(&ram_mb) {
@@ -357,18 +360,73 @@ async fn save_settings(
         if java_path.len() > 400 {
             return Err("Слишком длинный путь к Java".into());
         }
+        let build = build.trim().to_string();
+        if build.len() > 64 {
+            return Err("Некорректная сборка".into());
+        }
         store::update_config(|cfg| {
             cfg.settings.ram_mb = ram_mb;
             cfg.settings.java_path = java_path;
             if profile == "visuals" {
+                cfg.settings.profile = "visuals".into();
+                cfg.settings.build.clear();
                 cfg.settings.version = store::VERSION.into();
+                cfg.settings.loader = "fabric".into();
+            } else if !build.is_empty() {
+                let found = cfg
+                    .builds
+                    .iter()
+                    .find(|b| b.id == build)
+                    .cloned()
+                    .ok_or_else(|| "Сборка не найдена. Выбери сборку заново.".to_string())?;
+                cfg.settings.profile = "vanilla".into();
+                cfg.settings.build = found.id;
+                cfg.settings.version = found.version;
+                cfg.settings.loader = found.loader;
             } else {
+                cfg.settings.profile = "vanilla".into();
+                cfg.settings.build.clear();
                 cfg.settings.version = version;
                 cfg.settings.loader = loader;
             }
-            cfg.settings.profile = profile;
             Ok(())
         })?;
+        Ok(auth::state_view())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn create_build(name: String, version: String, loader: String) -> Result<Value, String> {
+    run(move || {
+        store::create_build(&name, &version, &loader)?;
+        Ok(auth::state_view())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn rename_build(id: String, name: String) -> Result<Value, String> {
+    run(move || {
+        store::rename_build(&id, &name)?;
+        Ok(auth::state_view())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn delete_build(id: String) -> Result<Value, String> {
+    run(move || {
+        store::delete_build(&id)?;
+        Ok(auth::state_view())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn select_build(id: String) -> Result<Value, String> {
+    run(move || {
+        store::select_build(&id)?;
         Ok(auth::state_view())
     })
     .await
@@ -390,6 +448,7 @@ async fn launch_game(
     pending: State<'_, PendingUpdate>,
     gate: State<'_, UpdateGate>,
     visuals: bool,
+    build: String,
     loader: String,
     version: String,
 ) -> Result<Value, String> {
@@ -411,6 +470,7 @@ async fn launch_game(
             &worker,
             launch::LaunchRequest {
                 visuals,
+                build: &build,
                 loader: &loader,
                 version: &version,
                 account: &account,
@@ -423,13 +483,23 @@ async fn launch_game(
 }
 
 #[tauri::command]
-async fn open_folder(visuals: bool, loader: String, version: String) -> Result<(), String> {
-    run(move || library::open_folder(visuals, &loader, &version)).await
+async fn open_folder(
+    visuals: bool,
+    build: String,
+    loader: String,
+    version: String,
+) -> Result<(), String> {
+    run(move || library::open_folder(visuals, &build, &loader, &version)).await
 }
 
 #[tauri::command]
-async fn open_mods_folder(visuals: bool, loader: String, version: String) -> Result<(), String> {
-    run(move || library::open_mods_folder(visuals, &loader, &version)).await
+async fn open_mods_folder(
+    visuals: bool,
+    build: String,
+    loader: String,
+    version: String,
+) -> Result<(), String> {
+    run(move || library::open_mods_folder(visuals, &build, &loader, &version)).await
 }
 
 #[tauri::command]
@@ -476,6 +546,10 @@ fn main() {
             select_account,
             remove_account,
             save_settings,
+            create_build,
+            rename_build,
+            delete_build,
+            select_build,
             check_java,
             open_url,
             launch_game,

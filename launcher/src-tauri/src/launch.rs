@@ -1538,7 +1538,7 @@ fn ensure_fabric(app: &AppHandle, client: &Client, version: &str) -> Result<(Str
     }
     if !base.join("installed/P7dR8mSH").exists() && !base.join("installed/fabric-api").exists() {
         emit(app, "download", "Установка Fabric API…", 91.0);
-        install_files(client, "fabric-api", "mod", true, "fabric", version)?;
+        install_files(client, "fabric-api", "mod", true, "", "fabric", version)?;
     }
     Ok((id, profile))
 }
@@ -1643,6 +1643,7 @@ fn now_millis() -> u128 {
 
 pub struct LaunchRequest<'a> {
     pub visuals: bool,
+    pub build: &'a str,
     pub loader: &'a str,
     pub version: &'a str,
     pub account: &'a Account,
@@ -1651,17 +1652,13 @@ pub struct LaunchRequest<'a> {
 }
 
 pub fn launch(app: &AppHandle, req: LaunchRequest) -> Result<Value> {
-    let version = req.version;
-    if !safe_id(version) {
-        return Err("Некорректная версия Minecraft".into());
-    }
-    if req.visuals && version != VERSION {
-        return Err("Some Visuals доступен только для Minecraft 1.21.11".into());
-    }
-    if !valid_loader(req.loader) {
-        return Err("Некорректный загрузчик".into());
-    }
-    let loader = if req.visuals { "fabric" } else { req.loader };
+    let target = resolve_instance(req.visuals, req.build, req.version, req.loader)?;
+    let visuals = target.visuals;
+    let version = target.version;
+    let loader = target.loader;
+    let instance = target.dir;
+    let version = version.as_str();
+    let loader = loader.as_str();
     let client = client()?;
 
     emit(app, "java", "Проверка Java…", 1.0);
@@ -1669,10 +1666,9 @@ pub fn launch(app: &AppHandle, req: LaunchRequest) -> Result<Value> {
     let required = required_java(&vanilla);
     let java = ensure_java(app, &client, req.java_setting, required)?;
 
-    let instance = instance_dir(req.visuals, version, loader)?;
     emit(app, "download", "Подготовка файлов игры…", 6.0);
     ensure_vanilla_downloads(app, &client, version, &vanilla, &instance)?;
-    let active: Option<(String, Value)> = if req.visuals {
+    let active: Option<(String, Value)> = if visuals {
         Some(ensure_fabric(app, &client, version)?)
     } else {
         match loader {

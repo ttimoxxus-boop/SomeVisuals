@@ -66,7 +66,7 @@
         <svg class="icon"><use href="#i-download"/></svg>
         <span id="update-chip-text">Обновить лаунчер</span>
       </button>
-      <p class="version-tag" id="version-tag">v1.4.1 · 4 загрузчика</p>
+      <p class="version-tag" id="version-tag">v1.5.0 · 4 загрузчика</p>
     </div>
   </aside>
 
@@ -94,13 +94,16 @@
           </div>
         </div>
 
-        <div class="section-head">
-          <h2>Сборка</h2>
-          <span class="section-note" id="build-note">Fabric 0.20.1</span>
+        <div class="section-head builds-head">
+          <div class="section-head-label">
+            <h2>Сборки</h2>
+            <span class="section-note" id="build-note">1 сборка</span>
+          </div>
+          <button id="create-build" class="btn small" type="button"><svg class="icon"><use href="#i-plus"/></svg>Создать сборку</button>
         </div>
 
-        <div class="profiles" role="group" aria-label="Выбор сборки">
-          <button type="button" class="profile-card profile-visuals selected" data-profile="visuals" aria-pressed="true">
+        <div class="profiles" id="profiles" role="group" aria-label="Выбор сборки">
+          <button type="button" class="profile-card profile-visuals selected" data-build="visuals" aria-pressed="true">
             <img class="profile-bg" src="assets/build-visuals.jpg" alt="">
             <span class="profile-shade"></span>
             <span class="tile tile-40 profile-tile has-logo"><img class="logo-img" src="assets/logo.png" alt=""></span>
@@ -111,53 +114,29 @@
             <img class="profile-mark" src="assets/logo.png" alt="">
             <span class="profile-check"><svg class="icon"><use href="#i-check"/></svg></span>
           </button>
-
-          <button type="button" class="profile-card profile-vanilla" data-profile="vanilla" aria-pressed="false">
-            <span class="tile tile-40 profile-tile"><svg class="icon"><use href="#i-cube"/></svg></span>
-            <span class="profile-text">
-              <strong>Vanilla</strong>
-              <small id="vanilla-card-meta">Любая версия Mojang · без модов</small>
-            </span>
-            <span class="profile-check"><svg class="icon"><use href="#i-check"/></svg></span>
-          </button>
         </div>
 
         <div class="play-cols">
-          <section class="panel">
-            <h2 class="panel-title">Запуск</h2>
-            <div class="launch-row">
-              <div class="field">
-                <label class="field-label" for="version">Версия Minecraft</label>
-                <div class="select-wrap">
-                  <select id="version" aria-label="Версия Minecraft"></select>
-                  <svg class="icon select-arrow"><use href="#i-chevron"/></svg>
-                </div>
-              </div>
-              <div class="field">
-                <span class="field-label">Аккаунт</span>
-                <button id="play-account" class="select-btn" type="button">
-                  <span class="avatar avatar-xs" id="play-avatar">?</span>
-                  <span class="select-btn-text">
-                    <span id="play-account-name">Добавить аккаунт</span>
-                    <small id="play-account-type">Не выбран</small>
-                  </span>
-                  <svg class="icon"><use href="#i-chevron"/></svg>
-                </button>
+          <section class="panel launch-panel">
+            <div class="panel-head">
+              <h2 class="panel-title">Запуск</h2>
+              <div class="build-manage" id="build-manage" hidden>
+                <button id="rename-build" class="btn ghost small" type="button"><svg class="icon"><use href="#i-config"/></svg>Переименовать</button>
+                <button id="delete-build" class="btn ghost small danger" type="button"><svg class="icon"><use href="#i-trash"/></svg>Удалить</button>
               </div>
             </div>
-            <div class="field loader-field" id="loader-field" hidden>
-              <span class="field-label" id="loader-label">Загрузчик</span>
-              <div class="segmented seg-thumbed loaders" id="loader-tabs" role="radiogroup" aria-labelledby="loader-label">
-                <span class="seg-thumb" aria-hidden="true"></span>
-                <button type="button" data-loader="" role="radio" class="active" aria-checked="true">Vanilla</button>
-                <button type="button" data-loader="fabric" role="radio" aria-checked="false">Fabric</button>
-                <button type="button" data-loader="forge" role="radio" aria-checked="false">Forge</button>
-                <button type="button" data-loader="neoforge" role="radio" aria-checked="false">NeoForge</button>
-                <button type="button" data-loader="quilt" role="radio" aria-checked="false">Quilt</button>
-              </div>
-              <p class="hint loader-hint" id="loader-hint"></p>
+            <div class="field">
+              <span class="field-label">Аккаунт</span>
+              <button id="play-account" class="select-btn" type="button">
+                <span class="avatar avatar-xs" id="play-avatar">?</span>
+                <span class="select-btn-text">
+                  <span id="play-account-name">Добавить аккаунт</span>
+                  <small id="play-account-type">Не выбран</small>
+                </span>
+                <svg class="icon"><use href="#i-chevron"/></svg>
+              </button>
             </div>
-            <dl class="fact-list">
+            <dl class="fact-list launch-facts">
               <div class="fact-row"><dt>Java</dt><dd id="play-java">Проверяется…</dd></div>
             </dl>
             <p class="hint">Недостающие Java и файлы игры скачиваются автоматически при первом запуске.</p>
@@ -503,6 +482,62 @@
     </div>
     <div class="ms-status"><span class="spinner"></span><span id="ms-status-text">Ожидаем подтверждение…</span></div>
     <p id="ms-error" class="error-text" hidden></p>
+  </div>
+</div>
+<div id="build-modal" class="modal-backdrop" hidden>
+  <div class="modal build-modal" role="dialog" aria-modal="true" aria-labelledby="build-modal-title" aria-describedby="build-modal-sub">
+    <button class="icon-btn modal-close" id="build-cancel" type="button" aria-label="Закрыть"><svg class="icon"><use href="#i-x"/></svg></button>
+    <div class="ms-head">
+      <span class="tile tile-36"><svg class="icon"><use href="#i-box"/></svg></span>
+      <div><h2 id="build-modal-title">Новая сборка</h2><p class="hint" id="build-modal-sub">Своё название, версия Minecraft и загрузчик. У сборки будет отдельная папка.</p></div>
+    </div>
+    <form id="build-form" novalidate>
+      <div class="field build-field">
+        <label class="field-label" for="build-name">Название</label>
+        <input id="build-name" type="text" maxlength="48" placeholder="Например, Fabric с модами" autocomplete="off" spellcheck="false">
+      </div>
+      <div id="build-create-fields">
+        <div class="field build-field">
+          <label class="field-label" for="build-version">Версия Minecraft</label>
+          <div class="select-wrap">
+            <select id="build-version"></select>
+            <svg class="icon select-arrow"><use href="#i-chevron"/></svg>
+          </div>
+        </div>
+        <div class="field build-field">
+          <span class="field-label" id="build-loader-label">Загрузчик</span>
+          <div class="segmented seg-thumbed loaders" id="build-loader-tabs" role="radiogroup" aria-labelledby="build-loader-label">
+            <span class="seg-thumb" aria-hidden="true"></span>
+            <button type="button" data-loader="" role="radio" aria-checked="false">Vanilla</button>
+            <button type="button" data-loader="fabric" role="radio" aria-checked="false">Fabric</button>
+            <button type="button" data-loader="forge" role="radio" aria-checked="false">Forge</button>
+            <button type="button" data-loader="neoforge" role="radio" aria-checked="false">NeoForge</button>
+            <button type="button" data-loader="quilt" role="radio" aria-checked="false">Quilt</button>
+          </div>
+          <p class="hint loader-hint" id="build-loader-hint"></p>
+        </div>
+      </div>
+      <p id="build-error" class="error-text" hidden></p>
+      <div class="modal-actions">
+        <button id="build-dismiss" class="btn ghost" type="button">Отмена</button>
+        <button id="build-submit" class="btn primary-btn" type="submit">Создать сборку</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="confirm-modal" class="modal-backdrop" hidden>
+  <div class="modal confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+    <div class="ms-head">
+      <span class="tile tile-36 confirm-tile"><svg class="icon"><use href="#i-trash"/></svg></span>
+      <div><h2 id="confirm-title">Удалить сборку?</h2><p class="hint" id="confirm-sub">Файлы сборки будут удалены с компьютера</p></div>
+    </div>
+    <p id="confirm-text" class="confirm-text"></p>
+    <p id="confirm-error" class="error-text" hidden></p>
+    <div class="modal-actions">
+      <button id="confirm-cancel" class="btn ghost" type="button">Отмена</button>
+      <button id="confirm-ok" class="btn danger-btn" type="button">Удалить сборку</button>
+    </div>
   </div>
 </div>
 </body>

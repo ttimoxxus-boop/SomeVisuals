@@ -19,16 +19,27 @@ const LOADER_NOTES = {
 const state = {
   accounts: [],
   active: '',
-  settings: { ram_mb: 4096, java_path: '', profile: 'visuals', version: '1.21.11', loader: '' },
+  settings: { ram_mb: 4096, java_path: '', profile: 'visuals', version: '1.21.11', loader: '', build: '' },
+  builds: [],
   releases: [],
   view: 'play',
   busy: false,
+  buildSwitching: false,
   kind: 'mod',
   page: 0,
   request: 0,
   msSession: null,
-  loaders: null,
-  loadersReq: 0,
+  buildForm: {
+    mode: 'create',
+    id: '',
+    version: '',
+    loader: '',
+    loaders: null,
+    loadersReq: 0,
+    submitting: false,
+    returnFocus: null,
+  },
+  confirm: { id: '', busy: false, returnFocus: null },
   update: {
     phase: 'idle',
     current: '',
@@ -142,7 +153,7 @@ function placeSegThumb(container, animate = true) {
 }
 
 function placeVisibleThumbs(animate = true) {
-  placeSegThumb($('loader-tabs'), animate);
+  placeSegThumb($('build-loader-tabs'), animate);
   placeSegThumb($('kind-tabs'), animate);
   placeSegThumb($('side-tabs'), animate);
 }
@@ -177,44 +188,59 @@ function loaderName(id) {
   return LOADER_NAMES[id] || '';
 }
 
-function loaderText(loader, ver) {
-  const name = loaderName(loader);
-  if (!name) return '';
-  return ver ? `${name} ${ver}` : name;
-}
-
 function currentProfile() {
   return state.settings.profile === 'vanilla' ? 'vanilla' : 'visuals';
 }
 function isVisuals() {
   return currentProfile() === 'visuals';
 }
+function currentBuild() {
+  if (isVisuals()) return null;
+  return state.builds.find(b => b.id === state.settings.build) || null;
+}
 function currentVersion() {
-  return isVisuals() ? '1.21.11' : (state.settings.version || '1.21.11');
+  if (isVisuals()) return '1.21.11';
+  const build = currentBuild();
+  return (build && build.version) || state.settings.version || '1.21.11';
 }
 function currentLoader() {
   if (isVisuals()) return 'fabric';
-  const loader = state.settings.loader || '';
-  if (!loader) return '';
-  if (state.loaders && !(loader in state.loaders)) return '';
-  return loader;
+  const build = currentBuild();
+  return (build ? build.loader : state.settings.loader) || '';
+}
+function currentBuildId() {
+  return isVisuals() ? '' : (state.settings.build || '');
+}
+function buildMeta(build) {
+  const loader = loaderName(build.loader);
+  return loader ? `${build.version} · ${loader}` : `${build.version} · без загрузчика`;
 }
 function activeAccount() {
   return state.accounts.find(a => a.id === state.active) || null;
 }
 
 /* ---------------- state ---------------- */
-async function refreshState() {
-  const s = await invoke('state');
-  state.accounts = s.accounts || [];
+function applyState(s) {
+  s = s || {};
+  state.accounts = Array.isArray(s.accounts) ? s.accounts : [];
   state.active = s.active || '';
   state.settings = Object.assign(
-    { ram_mb: 4096, java_path: '', profile: 'visuals', version: '1.21.11', loader: '' },
+    { ram_mb: 4096, java_path: '', profile: 'visuals', version: '1.21.11', loader: '', build: '' },
     s.settings || {}
   );
+  state.builds = Array.isArray(s.builds) ? s.builds : [];
   if (!['visuals', 'vanilla'].includes(state.settings.profile)) state.settings.profile = 'visuals';
   if (!['', 'fabric', 'forge', 'neoforge', 'quilt'].includes(state.settings.loader)) state.settings.loader = '';
+  if (typeof state.settings.build !== 'string') state.settings.build = '';
+  if (state.settings.profile === 'vanilla' && !state.builds.some(b => b.id === state.settings.build)) {
+    state.settings.profile = 'visuals';
+    state.settings.build = '';
+  }
   syncSettingsUI();
+}
+
+async function refreshState() {
+  applyState(await invoke('state'));
   renderAll();
 }
 
@@ -230,11 +256,12 @@ async function persistSettings(silent = true) {
     const s = await invoke('save_settings', {
       ramMb: state.settings.ram_mb,
       javaPath: state.settings.java_path,
-      profile: state.settings.profile,
-      version: state.settings.version,
-      loader: state.settings.loader || '',
+      profile: currentProfile(),
+      version: currentVersion(),
+      loader: currentLoader() || '',
+      build: currentBuildId(),
     });
-    state.settings = Object.assign({}, state.settings, s.settings || {});
+    applyState(s);
     return true;
   } catch (err) {
     if (!silent) toast(String(err), 'err');
@@ -242,97 +269,89 @@ async function persistSettings(silent = true) {
   }
 }
 
-async function refreshLoaders(version, notify = false) {
-  const token = ++state.loadersReq;
-  state.loaders = null;
-  renderPlay();
-  let loaded = null;
-  try {
-    const res = await invoke('loaders', { version });
-    if (token !== state.loadersReq) return;
-    state.loaders = res && typeof res === 'object' ? res : {};
-    loaded = state.loaders;
-  } catch (err) {
-    if (token !== state.loadersReq) return;
-    state.loaders = null;
-    renderPlay();
-    return;
-  }
-  if (state.settings.profile === 'vanilla' && state.settings.version === version) {
-    const chosen = state.settings.loader || '';
-    if (chosen && loaded && !(chosen in loaded)) {
-      state.settings.loader = '';
-      await persistSettings(true);
-      if (notify) {
-        toast(`${loaderName(chosen)} недоступен для Minecraft ${version} — выбран чистый Vanilla`, 'warn', 4200);
-      }
-    }
-  }
-  renderPlay();
-  if (state.view === 'mods') searchMods();
+/* ---------------- play view ---------------- */
+function buildCountText(n) {
+  return `${n} ${plural(n, 'сборка', 'сборки', 'сборок')}`;
 }
 
-/* ---------------- play view ---------------- */
-function populateVersions() {
-  const sel = $('version');
-  const list = state.releases.length ? state.releases : ['1.21.11'];
-  const sig = list.join(',');
-  if (sel.dataset.sig !== sig) {
-    sel.replaceChildren(...list.map(v => new Option(v, v)));
-    sel.dataset.sig = sig;
+function createBuildCard(build) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'profile-card profile-build';
+  btn.dataset.buildId = build.id;
+
+  const tile = document.createElement('span');
+  tile.className = 'tile tile-40 profile-tile';
+  tile.innerHTML = svgIcon('i-cube');
+
+  const text = document.createElement('span');
+  text.className = 'profile-text';
+  const name = document.createElement('strong');
+  name.textContent = build.name;
+  const meta = document.createElement('small');
+  meta.textContent = buildMeta(build);
+  text.append(name, meta);
+
+  const check = document.createElement('span');
+  check.className = 'profile-check';
+  check.innerHTML = svgIcon('i-check');
+
+  btn.append(tile, text, check);
+  btn.addEventListener('click', () => selectBuild(build.id));
+  return btn;
+}
+
+function renderBuilds() {
+  const box = $('profiles');
+  swapText($('build-note'), buildCountText(1 + state.builds.length));
+  const sig = JSON.stringify(state.builds.map(b => [b.id, b.name, b.version, b.loader]));
+  if (box.dataset.buildsSig !== sig) {
+    box.querySelectorAll('.profile-build').forEach(el => el.remove());
+    const frag = document.createDocumentFragment();
+    state.builds.forEach(build => frag.append(createBuildCard(build)));
+    box.append(frag);
+    box.dataset.buildsSig = sig;
   }
-  const want = currentVersion();
-  sel.value = list.includes(want) ? want : list[0];
+  const visuals = isVisuals();
+  const activeId = state.settings.build || '';
+  box.querySelectorAll('.profile-card').forEach(card => {
+    const visualsCard = card.dataset.build === 'visuals';
+    const on = visualsCard ? visuals : (!visuals && card.dataset.buildId === activeId);
+    card.classList.toggle('selected', on);
+    card.setAttribute('aria-pressed', String(on));
+  });
 }
 
 function renderPlay() {
   const visuals = isVisuals();
-  document.querySelectorAll('.profile-card').forEach(btn => {
-    const on = btn.dataset.profile === (visuals ? 'visuals' : 'vanilla');
-    btn.classList.toggle('selected', on);
-    btn.setAttribute('aria-pressed', String(on));
-  });
-
-  const sel = $('version');
-  if (visuals) {
-    sel.replaceChildren(new Option('1.21.11 · Fabric 0.20.1', '1.21.11'));
-    sel.dataset.sig = '';
-    sel.value = '1.21.11';
-    sel.disabled = true;
-  } else {
-    sel.disabled = false;
-    populateVersions();
-  }
+  const build = currentBuild();
+  renderBuilds();
 
   const loader = currentLoader();
-  const loaderVer = loader && state.loaders ? (state.loaders[loader] || '') : '';
-  const loaderFact = loaderText(loader, loaderVer);
   const version = currentVersion();
-  const title = visuals ? 'Some Visuals' : `Vanilla ${version}`;
+  const title = visuals ? 'Some Visuals' : (build ? build.name : 'Сборка');
+  const loaderLabel = loader ? loaderName(loader) : '';
   const meta = visuals
     ? '1.21.11 · Fabric 0.20.1'
     : loader
-      ? `${version} · ${loaderFact}`
+      ? `${version} · ${loaderLabel}`
       : `${version} · без модов`;
 
-  $('build-note').textContent = visuals
-    ? 'Fabric 0.20.1'
-    : loader
-      ? loaderFact
-      : 'Без загрузчика';
   swapText(
     $('play-sub'),
     visuals
       ? 'Прямой запуск Minecraft 1.21.11 с Some Visuals: свой ClickGUI, HUD-виджеты, профили конфигов, Fast Exp и автокликер. Игра и Java скачиваются сами.'
       : loader
-        ? `Прямой запуск Minecraft ${version} с ${loaderName(loader)}: игра и Java скачиваются сами, моды — из каталога Modrinth.`
-        : 'Прямой запуск чистого Minecraft любой релизной версии. Игра и Java скачиваются сами, официальный лаунчер не нужен.'
+        ? `Прямой запуск Minecraft ${version} с ${loaderLabel}: игра, Java и загрузчик скачиваются сами, моды — из каталога Modrinth.`
+        : `Прямой запуск чистого Minecraft ${version} без модов. Игра и Java скачиваются сами, официальный лаунчер не нужен.`
   );
   $('gui-hint').hidden = !visuals;
   $('visuals-showcase').hidden = !visuals;
-  $('vanilla-card-meta').textContent = visuals
-    ? 'Любая версия · Fabric, Forge, NeoForge, Quilt'
-    : `${version} · ${loaderFact || 'без загрузчика'}`;
+  $('build-manage').hidden = !build;
+  if (build) {
+    $('rename-build').setAttribute('aria-label', `Переименовать сборку «${build.name}»`);
+    $('delete-build').setAttribute('aria-label', `Удалить сборку «${build.name}»`);
+  }
 
   swapText($('top-build-name'), title);
   swapText($('top-build-meta'), meta);
@@ -340,23 +359,6 @@ function renderPlay() {
   swapText($('dock-build-name'), title);
   swapText($('dock-build-meta'), meta);
   setBuildIcon($('dock-build-icon'), visuals);
-
-  $('loader-field').hidden = visuals;
-  document.querySelectorAll('#loader-tabs button').forEach(btn => {
-    const id = btn.dataset.loader;
-    const on = id === loader;
-    const unavailable = Boolean(id) && Boolean(state.loaders) && !(id in state.loaders);
-    btn.classList.toggle('active', on);
-    btn.setAttribute('aria-checked', String(on));
-    btn.disabled = unavailable;
-    btn.title = unavailable ? `${loaderName(id)} недоступен для Minecraft ${version}` : '';
-  });
-  const rawLoader = state.settings.loader || '';
-  $('loader-hint').textContent =
-    rawLoader && state.loaders && !(rawLoader in state.loaders)
-      ? `${loaderName(rawLoader)} недоступен для Minecraft ${version}.`
-      : LOADER_NOTES[loader] || LOADER_NOTES[''];
-  placeSegThumb($('loader-tabs'));
 
   const facts = visuals
     ? [
@@ -369,15 +371,15 @@ function renderPlay() {
     : loader
       ? [
           ['Minecraft', version],
-          ['Загрузчик', loaderText(loader, loaderVer)],
+          ['Загрузчик', loaderLabel],
           ['Моды', 'доступны из каталога'],
-          ['Папка', `vanilla-${version}-${loader}`],
+          ['Папка', 'отдельная'],
         ]
       : [
           ['Minecraft', version],
           ['Загрузчик', 'нет'],
           ['Моды', 'не поддерживаются'],
-          ['Папка', `vanilla-${version}`],
+          ['Папка', 'отдельная'],
         ];
   const factsEl = $('build-facts');
   const factsSig = JSON.stringify(facts);
@@ -397,30 +399,296 @@ function renderPlay() {
     void factsEl.offsetWidth;
     factsEl.classList.add('swap');
   }
-  $('build-hint').textContent = visuals || loader
+  $('build-hint').textContent = visuals
     ? 'Моды, ресурспаки и шейдеры — в разделе «Моды и дополнения».'
-    : 'Чистый Minecraft без модов. Ресурспаки и шейдеры — в «Модах и дополнениях», а для модов выбери загрузчик.';
+    : loader
+      ? 'Моды, ресурспаки и шейдеры — в разделе «Моды и дополнения». У сборки своя папка: сохранения и настройки не пересекаются с другими.'
+      : 'Чистый Minecraft без модов. Ресурспаки и шейдеры — в «Модах и дополнениях»; для модов создай сборку с загрузчиком.';
 
   $('mod-target-text').textContent = visuals
     ? 'Some Visuals · 1.21.11 · Fabric'
-    : loader
-      ? `Vanilla ${version} · ${loaderFact}`
-      : `Vanilla · ${version}`;
+    : build
+      ? `${build.name} · ${buildMeta(build)}`
+      : `Minecraft ${version}`;
   const modsLabel = $('open-mods-label');
   if (modsLabel) modsLabel.textContent = visuals || loader ? 'Папка модов' : 'Папка ресурспаков';
   syncModKind();
 }
 
-async function setProfile(profile) {
-  if (state.busy || state.settings.profile === profile) return;
-  state.settings.profile = profile;
-  if (profile === 'visuals') state.settings.version = '1.21.11';
+async function selectVisuals() {
+  if (state.busy || state.buildSwitching || isVisuals()) return;
+  state.buildSwitching = true;
+  state.settings.profile = 'visuals';
+  state.settings.build = '';
+  state.settings.version = '1.21.11';
   setHeadStatus('', 'Готово к запуску');
   renderPlay();
-  await persistSettings(true);
-  renderPlay();
-  if (profile === 'vanilla') await refreshLoaders(state.settings.version || '1.21.11');
-  if (state.view === 'mods') searchMods();
+  try {
+    const ok = await persistSettings(true);
+    if (!ok) {
+      try { applyState(await invoke('state')); } catch (e) { /* keep local */ }
+      setHeadStatus('err', 'Не удалось сохранить выбор');
+    }
+    renderAll();
+    if (state.view === 'mods') searchMods();
+  } finally {
+    state.buildSwitching = false;
+  }
+}
+
+async function selectBuild(id) {
+  if (state.busy || state.buildSwitching) return;
+  if (!isVisuals() && state.settings.build === id) return;
+  state.buildSwitching = true;
+  try {
+    const s = await invoke('select_build', { id });
+    applyState(s);
+    setHeadStatus('', 'Готово к запуску');
+    renderAll();
+    if (state.view === 'mods') searchMods();
+  } catch (err) {
+    toast(String(err), 'err');
+  } finally {
+    state.buildSwitching = false;
+  }
+}
+
+/* ---------------- build dialog ---------------- */
+function buildVersionList() {
+  return state.releases.length ? state.releases : ['1.21.11'];
+}
+
+function fillBuildVersions(selected) {
+  const sel = $('build-version');
+  const list = buildVersionList();
+  sel.replaceChildren(...list.map(v => new Option(v, v)));
+  sel.value = list.includes(selected) ? selected : list[0];
+  return sel.value;
+}
+
+function renderBuildFormLoaders() {
+  const form = state.buildForm;
+  const loading = form.loaders === undefined;
+  const map = form.loaders && typeof form.loaders === 'object' ? form.loaders : null;
+  const version = form.version || $('build-version').value;
+  const chosen = form.loader || '';
+  document.querySelectorAll('#build-loader-tabs button').forEach(btn => {
+    const id = btn.dataset.loader || '';
+    const on = id === chosen;
+    const unavailable = Boolean(id) && Boolean(map) && !(id in map);
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-checked', String(on));
+    btn.disabled = unavailable || form.submitting;
+    btn.title = unavailable ? `${loaderName(id)} недоступен для Minecraft ${version}` : '';
+  });
+  const hint = $('build-loader-hint');
+  if (loading) hint.textContent = 'Проверяем доступные загрузчики…';
+  else if (!map) hint.textContent = 'Не удалось проверить загрузчики. Сборку создать можно — совместимость проверится при запуске.';
+  else if (chosen && !(chosen in map)) hint.textContent = `${loaderName(chosen)} недоступен для Minecraft ${version}.`;
+  else hint.textContent = LOADER_NOTES[chosen] || LOADER_NOTES[''];
+  placeSegThumb($('build-loader-tabs'));
+}
+
+async function loadBuildLoaders(version) {
+  const form = state.buildForm;
+  const token = ++form.loadersReq;
+  form.version = version;
+  form.loaders = undefined;
+  renderBuildFormLoaders();
+  let next = null;
+  try {
+    const res = await invoke('loaders', { version });
+    next = res && typeof res === 'object' ? res : {};
+  } catch (err) {
+    next = null;
+  }
+  if (token !== form.loadersReq || form.mode !== 'create' || $('build-modal').hidden) return;
+  form.loaders = next;
+  if (form.loader && next && !(form.loader in next)) form.loader = '';
+  renderBuildFormLoaders();
+}
+
+function openBuildModal(mode = 'create') {
+  if (state.busy) return;
+  const rename = mode === 'rename';
+  const build = currentBuild();
+  if (rename && !build) return;
+  const form = state.buildForm;
+  form.mode = rename ? 'rename' : 'create';
+  form.id = rename ? build.id : '';
+  form.submitting = false;
+  form.loadersReq++;
+  form.loaders = null;
+  form.loader = '';
+  form.version = '';
+  form.returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+  $('build-modal-title').textContent = rename ? 'Переименовать сборку' : 'Новая сборка';
+  $('build-modal-sub').textContent = rename
+    ? 'Новое название для выбранной сборки. Версия и загрузчик не меняются.'
+    : 'Своё название, версия Minecraft и загрузчик. У сборки будет отдельная папка.';
+  $('build-create-fields').hidden = rename;
+  $('build-error').hidden = true;
+  $('build-error').textContent = '';
+  $('build-name').disabled = false;
+  $('build-name').value = rename ? build.name : '';
+  $('build-version').disabled = false;
+  $('build-submit').disabled = false;
+  $('build-submit').textContent = rename ? 'Сохранить' : 'Создать сборку';
+  $('build-dismiss').disabled = false;
+  $('build-cancel').disabled = false;
+
+  if (!rename) {
+    const preferred = build && build.loader ? build.loader : 'fabric';
+    const version = fillBuildVersions(currentVersion());
+    form.loader = preferred;
+    form.version = version;
+    loadBuildLoaders(version);
+  }
+
+  $('build-modal').hidden = false;
+  requestAnimationFrame(() => {
+    $('build-name').focus();
+    $('build-name').select();
+    if (!rename) placeSegThumb($('build-loader-tabs'), false);
+  });
+}
+
+function closeBuildModal(force = false) {
+  const form = state.buildForm;
+  if (form.submitting && !force) return;
+  $('build-modal').hidden = true;
+  form.loadersReq++;
+  form.submitting = false;
+  const back = form.returnFocus;
+  form.returnFocus = null;
+  if (back && back.isConnected && !back.hidden && !back.disabled) back.focus();
+}
+
+async function submitBuildForm(event) {
+  event.preventDefault();
+  const form = state.buildForm;
+  if (form.submitting) return;
+  const rename = form.mode === 'rename';
+  const name = $('build-name').value.trim();
+  const errEl = $('build-error');
+  if (!name) {
+    errEl.textContent = 'Введи название сборки';
+    errEl.hidden = false;
+    $('build-name').focus();
+    return;
+  }
+  errEl.hidden = true;
+  const version = $('build-version').value;
+  if (!rename && !/^[A-Za-z0-9._-]+$/.test(version || '')) {
+    errEl.textContent = 'Выбери версию Minecraft';
+    errEl.hidden = false;
+    return;
+  }
+  form.submitting = true;
+  const btn = $('build-submit');
+  const label = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = rename ? 'Сохраняем…' : 'Создаём…';
+  $('build-dismiss').disabled = true;
+  $('build-cancel').disabled = true;
+  $('build-name').disabled = true;
+  $('build-version').disabled = true;
+  document.querySelectorAll('#build-loader-tabs button').forEach(b => { b.disabled = true; });
+  try {
+    const s = rename
+      ? await invoke('rename_build', { id: form.id, name })
+      : await invoke('create_build', { name, version, loader: form.loader || '' });
+    form.submitting = false;
+    $('build-version').disabled = false;
+    $('build-name').disabled = false;
+    closeBuildModal(true);
+    applyState(s);
+    setHeadStatus('', 'Готово к запуску');
+    renderAll();
+    if (state.view === 'mods') searchMods();
+    toast(rename ? 'Сборка переименована' : `Сборка «${name}» создана`, 'ok', 2800);
+    if (!rename) {
+      const createdId = state.settings.build;
+      requestAnimationFrame(() => {
+        const card = Array.from($('profiles').querySelectorAll('.profile-build'))
+          .find(el => el.dataset.buildId === createdId);
+        if (!card) return;
+        card.focus({ preventScroll: true });
+        card.scrollIntoView({ block: 'nearest' });
+      });
+    }
+  } catch (err) {
+    form.submitting = false;
+    errEl.textContent = String(err);
+    errEl.hidden = false;
+    btn.disabled = false;
+    btn.textContent = label;
+    $('build-dismiss').disabled = false;
+    $('build-cancel').disabled = false;
+    $('build-name').disabled = false;
+    $('build-version').disabled = false;
+    renderBuildFormLoaders();
+    $('build-name').focus();
+  }
+}
+
+function openDeleteConfirm() {
+  const build = currentBuild();
+  if (!build || state.busy) return;
+  state.confirm.id = build.id;
+  state.confirm.busy = false;
+  state.confirm.returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  $('confirm-title').textContent = 'Удалить сборку?';
+  $('confirm-sub').textContent = 'Файлы сборки будут удалены с компьютера';
+  $('confirm-text').textContent = `Сборка «${build.name}» и её папка с модами, ресурспаками, шейдерами и сохранениями будут удалены. Это действие нельзя отменить.`;
+  $('confirm-error').hidden = true;
+  $('confirm-error').textContent = '';
+  $('confirm-ok').disabled = false;
+  $('confirm-ok').textContent = 'Удалить сборку';
+  $('confirm-cancel').disabled = false;
+  $('confirm-modal').hidden = false;
+  requestAnimationFrame(() => $('confirm-cancel').focus());
+}
+
+function closeConfirm(force = false) {
+  if (state.confirm.busy && !force) return;
+  $('confirm-modal').hidden = true;
+  const back = state.confirm.returnFocus;
+  state.confirm = { id: '', busy: false, returnFocus: null };
+  if (back && back.isConnected && !back.hidden && !back.disabled) back.focus();
+}
+
+async function confirmDeleteBuild() {
+  if (!state.confirm.id || state.confirm.busy) return;
+  const id = state.confirm.id;
+  state.confirm.busy = true;
+  const ok = $('confirm-ok');
+  const cancel = $('confirm-cancel');
+  ok.disabled = true;
+  cancel.disabled = true;
+  ok.textContent = 'Удаляем…';
+  $('confirm-error').hidden = true;
+  try {
+    const s = await invoke('delete_build', { id });
+    $('confirm-modal').hidden = true;
+    state.confirm = { id: '', busy: false, returnFocus: null };
+    applyState(s);
+    setHeadStatus('', 'Готово к запуску');
+    renderAll();
+    if (state.view === 'mods') searchMods();
+    toast('Сборка удалена', 'info', 2600);
+    const target = $('profiles').querySelector('.profile-card.selected') || $('create-build');
+    if (target && !target.disabled) target.focus();
+  } catch (err) {
+    state.confirm.busy = false;
+    ok.disabled = false;
+    cancel.disabled = false;
+    ok.textContent = 'Удалить сборку';
+    const errEl = $('confirm-error');
+    errEl.textContent = String(err);
+    errEl.hidden = false;
+  }
 }
 
 function renderAccountUI() {
@@ -465,6 +733,12 @@ function refreshLaunchButton() {
   btn.disabled = state.busy || Boolean(reason);
   $('launch-spinner').hidden = !state.busy;
   $('launch-title').textContent = state.busy ? 'Запуск…' : (reason || 'Играть');
+  const create = $('create-build');
+  if (create) create.disabled = state.busy;
+  const rename = $('rename-build');
+  if (rename) rename.disabled = state.busy;
+  const remove = $('delete-build');
+  if (remove) remove.disabled = state.busy;
 }
 
 function setBusy(busy) {
@@ -562,6 +836,7 @@ async function launchGame() {
   try {
     const res = await invoke('launch_game', {
       visuals: isVisuals(),
+      build: currentBuildId(),
       loader: currentLoader(),
       version: currentVersion(),
     });
@@ -1055,7 +1330,7 @@ function syncModKind() {
     note.hidden = false;
     note.innerHTML = svgIcon('i-warn');
     note.append(document.createTextNode(
-      'Моды доступны только в сборках с загрузчиком. Выбери Fabric, Forge, NeoForge или Quilt на вкладке «Играть» — или запусти Some Visuals. Здесь можно ставить ресурспаки и шейдеры.'
+      'Моды доступны только в сборках с загрузчиком. Создай сборку с Fabric, Forge, NeoForge или Quilt на вкладке «Играть» — или запусти Some Visuals. Здесь можно ставить ресурспаки и шейдеры.'
     ));
     if (state.kind === 'mod') state.kind = 'resourcepack';
   } else {
@@ -1095,6 +1370,7 @@ async function searchMods() {
       kind,
       page: state.page,
       visuals,
+      build: currentBuildId(),
       loader,
       version,
     });
@@ -1196,6 +1472,7 @@ async function installMod(hit, kind, btn, titleRow) {
       project: hit.project_id,
       kind,
       visuals,
+      build: currentBuildId(),
       loader,
       version,
     });
@@ -1279,8 +1556,9 @@ async function saveSettings() {
       profile: currentProfile(),
       version: currentVersion(),
       loader: currentLoader(),
+      build: currentBuildId(),
     });
-    state.settings = Object.assign({}, state.settings, s.settings || {});
+    applyState(s);
     syncSettingsUI();
     renderAll();
     refreshJavaInfo();
@@ -1294,7 +1572,12 @@ async function saveSettings() {
 
 async function openFolder(kind) {
   try {
-    const args = { visuals: isVisuals(), loader: currentLoader(), version: currentVersion() };
+    const args = {
+      visuals: isVisuals(),
+      build: currentBuildId(),
+      loader: currentLoader(),
+      version: currentVersion(),
+    };
     if (kind === 'mods') {
       await invoke('open_mods_folder', args);
     } else {
@@ -1615,30 +1898,30 @@ function bindEvents() {
   $('play-account').onclick = () => switchView('accounts');
   $('dock-mods').onclick = () => switchView('mods');
 
-  document.querySelectorAll('.profile-card').forEach(btn => {
-    btn.onclick = () => setProfile(btn.dataset.profile);
-  });
-  $('version').onchange = async () => {
-    if (isVisuals()) return;
-    const version = $('version').value;
-    state.settings.version = version;
-    state.loaders = null;
-    renderPlay();
-    await persistSettings(true);
-    await refreshLoaders(version, true);
+  const visualsCard = document.querySelector('.profile-visuals');
+  if (visualsCard) visualsCard.onclick = selectVisuals;
+  $('create-build').onclick = () => openBuildModal('create');
+  $('rename-build').onclick = () => openBuildModal('rename');
+  $('delete-build').onclick = openDeleteConfirm;
+  $('build-cancel').onclick = () => closeBuildModal();
+  $('build-dismiss').onclick = () => closeBuildModal();
+  $('build-form').onsubmit = submitBuildForm;
+  $('build-name').oninput = () => { $('build-error').hidden = true; };
+  $('build-version').onchange = () => {
+    if (state.buildForm.submitting) return;
+    loadBuildLoaders($('build-version').value);
   };
-  document.querySelectorAll('#loader-tabs button').forEach(btn => {
-    btn.onclick = async () => {
-      if (btn.disabled || state.busy || isVisuals()) return;
-      const loader = btn.dataset.loader || '';
-      if ((state.settings.loader || '') === loader) return;
-      state.settings.loader = loader;
-      renderPlay();
-      await persistSettings(true);
-      renderPlay();
-      if (state.view === 'mods') searchMods();
+  document.querySelectorAll('#build-loader-tabs button').forEach(btn => {
+    btn.onclick = () => {
+      if (btn.disabled || state.buildForm.submitting) return;
+      state.buildForm.loader = btn.dataset.loader || '';
+      renderBuildFormLoaders();
     };
   });
+  $('build-modal').onclick = event => { if (event.target === $('build-modal')) closeBuildModal(); };
+  $('confirm-cancel').onclick = () => closeConfirm();
+  $('confirm-ok').onclick = confirmDeleteBuild;
+  $('confirm-modal').onclick = event => { if (event.target === $('confirm-modal')) closeConfirm(); };
   $('launch').onclick = launchGame;
   $('play-folder').onclick = () => openFolder('instance');
 
@@ -1659,7 +1942,10 @@ function bindEvents() {
   $('ms-copy').onclick = copyMsCode;
   $('modal').onclick = event => { if (event.target === $('modal')) closeMsModal(); };
   document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !$('modal').hidden) closeMsModal();
+    if (event.key !== 'Escape') return;
+    if (!$('confirm-modal').hidden) closeConfirm();
+    else if (!$('build-modal').hidden) closeBuildModal();
+    else if (!$('modal').hidden) closeMsModal();
   });
 
   document.querySelectorAll('#kind-tabs button').forEach(btn => {
@@ -1727,6 +2013,10 @@ async function loadReleases() {
     state.releases = [];
   }
   if (!state.releases.includes('1.21.11')) state.releases.unshift('1.21.11');
+  if (!$('build-modal').hidden && state.buildForm.mode === 'create') {
+    const selected = fillBuildVersions(state.buildForm.version || $('build-version').value);
+    if (selected !== state.buildForm.version) await loadBuildLoaders(selected);
+  }
   renderPlay();
 }
 
@@ -1746,7 +2036,6 @@ async function init() {
   refreshJavaInfo();
   initUpdates();
   initLicense();
-  if (!isVisuals()) await refreshLoaders(currentVersion());
   updateNavThumb(false);
   placeVisibleThumbs(false);
   requestAnimationFrame(() => {

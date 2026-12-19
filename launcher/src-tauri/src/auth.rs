@@ -49,7 +49,7 @@ fn oauth_error(body: &Value) -> String {
 pub fn state_view() -> Value {
     let cfg = load_config();
     let accounts: Vec<AccountView> = cfg.accounts.iter().map(AccountView::from).collect();
-    json!({ "accounts": accounts, "active": cfg.active, "settings": cfg.settings })
+    json!({ "accounts": accounts, "active": cfg.active, "settings": cfg.settings, "builds": cfg.builds })
 }
 
 pub fn select_account(id: &str) -> Result<()> {
