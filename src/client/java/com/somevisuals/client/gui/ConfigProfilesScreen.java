@@ -213,7 +213,7 @@ final class ConfigProfilesScreen extends Screen {
         Icons.CONFIG.drawCentered(ctx, tileX + tile / 2f, tileY + tile / 2f, 12.5f, Theme.accent());
 
         Fonts.SEMIBOLD.drawCentered(ctx, ClickGuiText.text("Configs", "Конфиги"), panelX + 46f, panelY + 20f, 9.2f, Theme.TEXT);
-        Fonts.REGULAR.drawCentered(ctx, ClickGuiText.text("Some Visuals settings profiles", "Профили настроек Some Visuals"),
+        Fonts.REGULAR.drawCentered(ctx, ClickGuiText.text("Theme, functions, settings, binds and HUD", "Тема, функции, настройки, бинды и HUD"),
                 panelX + 46f, panelY + 31f, 6.2f, Theme.TEXT_DIM);
 
         boolean hasActive = !active.isEmpty();
@@ -365,16 +365,16 @@ final class ConfigProfilesScreen extends Screen {
         if (active.isEmpty()) {
             String line = ClickGuiText.text("No active profile", "Активный профиль не выбран");
             Fonts.REGULAR.drawCentered(ctx, Fonts.REGULAR.trim(line, 5.8f, INNER_W), panelX + INNER_X, panelY + INFO_CY, 5.8f, Theme.TEXT_DIM);
-            drawWrapped(ctx, ClickGuiText.text("Save a profile and changes will be saved automatically.",
-                    "Сохрани профиль — изменения будут сохраняться сами."), INNER_X, NOTE_Y, INNER_W, 5.5f, Theme.TEXT_MUTE);
+            drawWrapped(ctx, ClickGuiText.text("Theme, all functions, their settings and binds, HUD and inventory layout are saved.",
+                    "Сохраняются тема, все функции, их настройки и бинды, HUD и раскладка инвентаря."), INNER_X, NOTE_Y, INNER_W, 5.5f, Theme.TEXT_MUTE);
         } else {
             String prefix = ClickGuiText.text("Active: ", "Активный: ");
             float pw = Fonts.REGULAR.width(prefix, 5.8f);
             String shown = Fonts.REGULAR.trim(active, 5.8f, INNER_W - pw);
             Fonts.REGULAR.drawCentered(ctx, prefix, panelX + INNER_X, panelY + INFO_CY, 5.8f, Theme.TEXT_DIM);
             Fonts.REGULAR.drawCentered(ctx, shown, panelX + INNER_X + pw, panelY + INFO_CY, 5.8f, Theme.accent());
-            drawWrapped(ctx, ClickGuiText.text("Click GUI changes are saved to the active profile.",
-                    "Изменения из ClickGUI сохраняются в активный профиль."), INNER_X, NOTE_Y, INNER_W, 5.5f, Theme.TEXT_MUTE);
+            drawWrapped(ctx, ClickGuiText.text("Changes in ClickGUI save theme, all functions, settings and HUD to the active profile.",
+                    "Изменения в ClickGUI сохраняют тему, все функции, настройки и HUD в активный профиль."), INNER_X, NOTE_Y, INNER_W, 5.5f, Theme.TEXT_MUTE);
         }
     }
 

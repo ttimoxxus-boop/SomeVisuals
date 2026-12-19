@@ -95,6 +95,11 @@ public abstract class Module {
         return enabled && LicenseManager.isLicensed();
     }
 
+    /** Raw configured state, independent of license checks (used by config saves). */
+    public boolean isEnabledRaw() {
+        return enabled;
+    }
+
     public int getKey() {
         return key;
     }

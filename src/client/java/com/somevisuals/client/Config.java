@@ -86,7 +86,7 @@ public final class Config {
         JsonObject modules = new JsonObject();
         for (Module module : ModuleManager.all()) {
             JsonObject m = new JsonObject();
-            m.addProperty("enabled", module.isEnabled());
+            m.addProperty("enabled", module.isEnabledRaw());
             m.addProperty("key", module.getKey());
             m.add("settings", writeSettings(module.getSettings()));
             modules.add(module.getName(), m);

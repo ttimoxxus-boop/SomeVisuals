@@ -703,6 +703,50 @@ input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 5px; }
 .ms-status .spinner { width: 14px; height: 14px; color: var(--accent); }
 .error-text { color: var(--danger); font-size: 12.5px; line-height: 18px; margin-top: 8px; }
 
+/* ---------- mandatory update gate ---------- */
+.update-gate {
+  position: fixed; inset: 0; z-index: 80; display: grid; place-items: center;
+  padding: 24px; overflow-y: auto;
+  background: rgba(6, 7, 9, 0.88);
+  animation: fadeIn 0.16s ease both;
+}
+.update-gate-card {
+  width: min(520px, 100%); padding: 28px;
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: 16px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+  animation: modalIn 0.2s var(--ease) both;
+}
+.update-gate-icon {
+  display: inline-grid; place-items: center; width: 36px; height: 36px; margin-bottom: 16px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface-2));
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  color: var(--accent);
+}
+.update-gate-icon .icon { width: 18px; height: 18px; }
+.update-gate-kicker { font-size: 12.5px; line-height: 18px; font-weight: 500; color: var(--accent); margin-bottom: 4px; }
+.update-gate-card h2 { font-size: 20px; line-height: 26px; font-weight: 500; margin-bottom: 8px; }
+.update-gate-text { font-size: 13px; line-height: 20px; color: var(--text-2); }
+.update-gate-notes {
+  margin-top: 16px; padding: 12px 14px; max-height: 148px; overflow-y: auto;
+  background: var(--input); border: 1px solid var(--border); border-radius: var(--radius);
+  font-size: 12.5px; line-height: 19px; color: var(--text-2);
+  white-space: pre-line; user-select: text; -webkit-user-select: text;
+}
+.update-gate-error {
+  margin-top: 14px; padding: 10px 12px;
+  background: color-mix(in srgb, var(--danger) 10%, var(--surface-2));
+  border: 1px solid color-mix(in srgb, var(--danger) 32%, transparent);
+  border-radius: var(--radius);
+  font-size: 12.5px; line-height: 18px; color: #f0b3b3;
+}
+.update-gate-progress { display: flex; align-items: center; gap: 12px; margin-top: 18px; }
+.update-gate-progress .bar { flex: 1; height: 5px; border-radius: 3px; }
+.update-gate-percent { min-width: 40px; text-align: right; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.update-gate-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+.update-gate-actions .btn { height: 38px; padding: 0 16px; }
+.update-gate-actions .btn.primary-btn { flex: 1 1 200px; }
+
 /* ---------- play button ---------- */
 .play-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;

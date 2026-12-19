@@ -90,6 +90,14 @@ pub fn valid_loader(loader: &str) -> bool {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
+pub struct UpdateCache {
+    #[serde(default)]
+    pub latest: String,
+    #[serde(default)]
+    pub checked_at: u64,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct Config {
     #[serde(default)]
     pub accounts: Vec<Account>,
@@ -97,6 +105,8 @@ pub struct Config {
     pub active: String,
     #[serde(default)]
     pub settings: Settings,
+    #[serde(default)]
+    pub update: UpdateCache,
 }
 
 pub fn appdata() -> Result<PathBuf> {

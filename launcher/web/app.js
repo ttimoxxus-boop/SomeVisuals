@@ -37,6 +37,8 @@ const state = {
     error: '',
     percent: 0,
     installing: false,
+    offline: false,
+    installError: '',
   },
   license: {
     state: 'loading',
@@ -443,11 +445,31 @@ function setHeadStatus(kind, text) {
   $('head-status').textContent = text;
 }
 
+function launchBlockedReason() {
+  switch (state.update.phase) {
+    case 'none': return '';
+    case 'available':
+    case 'downloading':
+    case 'installing': return 'Нужно обновление';
+    case 'error': return 'Проверка обновлений';
+    case 'idle':
+    case 'checking':
+    default: return 'Проверка обновлений…';
+  }
+}
+
+function refreshLaunchButton() {
+  const btn = $('launch');
+  if (!btn) return;
+  const reason = launchBlockedReason();
+  btn.disabled = state.busy || Boolean(reason);
+  $('launch-spinner').hidden = !state.busy;
+  $('launch-title').textContent = state.busy ? 'Запуск…' : (reason || 'Играть');
+}
+
 function setBusy(busy) {
   state.busy = busy;
-  $('launch').disabled = busy;
-  $('launch-spinner').hidden = !busy;
-  $('launch-title').textContent = busy ? 'Запуск…' : 'Играть';
+  refreshLaunchButton();
 }
 
 function showProgress() {
@@ -499,6 +521,16 @@ function listenProgress() {
 
 async function launchGame() {
   if (state.busy) return;
+  if (state.update.phase !== 'none') {
+    renderUpdates();
+    const message = state.update.phase === 'available'
+      ? `Сначала обнови лаунчер${state.update.version ? ` до ${state.update.version}` : ''}. Обновление обязательно.`
+      : state.update.phase === 'error'
+        ? 'Проверка обновлений не пройдена. Подключись к интернету и повтори.'
+        : 'Дождись окончания проверки обновлений.';
+    toast(message, 'warn', 4800);
+    return;
+  }
   if (!activeAccount()) {
     switchView('accounts');
     toast('Сначала добавь аккаунт: Microsoft или офлайн', 'warn');
@@ -1330,6 +1362,84 @@ function loadTheme() {
 }
 
 /* ---------------- updates ---------------- */
+function renderUpdateGate() {
+  const gate = $('update-gate');
+  const app = $('app');
+  if (!gate) return;
+  const u = state.update;
+  const errorMode = u.phase === 'error';
+  const updateMode = u.phase === 'available' || u.phase === 'downloading' || u.phase === 'installing';
+  const show = errorMode || updateMode;
+  gate.hidden = !show;
+  if (app) app.inert = show;
+  const modal = $('modal');
+  if (modal) modal.inert = show;
+  if (!show) return;
+
+  const kicker = $('update-gate-kicker');
+  const title = $('update-gate-title');
+  const text = $('update-gate-text');
+  const notes = $('update-gate-notes');
+  const errorBox = $('update-gate-error');
+  const progress = $('update-gate-progress');
+  const fill = $('update-gate-fill');
+  const percent = $('update-gate-percent');
+  const install = $('update-gate-install');
+  const installText = $('update-gate-install-text');
+  const retry = $('update-gate-retry');
+  if (!kicker || !title || !text || !notes || !errorBox || !progress || !fill || !percent || !install || !installText || !retry) return;
+
+  if (errorMode) {
+    kicker.textContent = 'Проверка обновлений';
+    title.textContent = 'Не удалось проверить обновления';
+    text.textContent = 'Запуск Minecraft заблокирован, пока лаунчер не убедится, что установлена актуальная версия. Проверь подключение к интернету и попробуй снова.';
+    notes.hidden = true;
+    errorBox.hidden = false;
+    errorBox.textContent = u.error || 'Нет связи с GitHub или сервером обновлений.';
+    progress.hidden = true;
+    install.hidden = true;
+    retry.hidden = false;
+    retry.disabled = false;
+    if (!gate.contains(document.activeElement)) retry.focus({ preventScroll: true });
+    return;
+  }
+
+  kicker.textContent = 'Обязательное обновление';
+  if (u.phase === 'available') {
+    title.textContent = u.version ? `Обнови лаунчер до ${u.version}` : 'Обнови лаунчер';
+    text.textContent = 'Чтобы запустить Minecraft, нужно установить обновление. Лаунчер перезапустится автоматически.';
+  } else if (u.phase === 'downloading') {
+    title.textContent = u.version ? `Загрузка обновления ${u.version}` : 'Загрузка обновления';
+    text.textContent = 'Идёт загрузка. После установки лаунчер перезапустится автоматически.';
+  } else {
+    title.textContent = u.version ? `Установка обновления ${u.version}` : 'Установка обновления';
+    text.textContent = 'Установка завершается. Лаунчер перезапустится автоматически.';
+  }
+
+  const noteText = (u.notes || '').trim();
+  notes.hidden = !noteText;
+  notes.textContent = noteText;
+
+  errorBox.hidden = !u.installError;
+  errorBox.textContent = u.installError || '';
+
+  const showProgress = u.phase === 'downloading' || u.phase === 'installing';
+  progress.hidden = !showProgress;
+  const pct = Math.max(0, Math.min(100, Number(u.percent) || 0));
+  fill.style.width = `${pct}%`;
+  percent.textContent = `${Math.round(pct)}%`;
+
+  install.hidden = false;
+  install.disabled = u.phase !== 'available';
+  installText.textContent = u.phase === 'available'
+    ? 'Обновить и перезапустить'
+    : u.phase === 'downloading'
+      ? `Загрузка… ${Math.round(pct)}%`
+      : 'Установка…';
+  retry.hidden = true;
+  if (u.phase === 'available' && !gate.contains(document.activeElement)) install.focus({ preventScroll: true });
+}
+
 function renderUpdates() {
   const u = state.update;
   const tag = $('version-tag');
@@ -1349,8 +1459,10 @@ function renderUpdates() {
 
   const busy = u.phase === 'checking' || u.phase === 'downloading' || u.phase === 'installing';
   let text = 'Проверка обновлений…';
-  if (u.phase === 'none') text = 'Установлена последняя версия.';
-  else if (u.phase === 'available') text = `Доступно обновление ${u.version}.`;
+  if (u.phase === 'none') text = u.offline
+    ? 'Установлена последняя версия (по сохранённой проверке).'
+    : 'Установлена последняя версия.';
+  else if (u.phase === 'available') text = `Доступно обязательное обновление ${u.version}.`;
   else if (u.phase === 'downloading') text = `Загрузка обновления ${u.version}… ${Math.round(u.percent)}%`;
   else if (u.phase === 'installing') text = `Установка обновления ${u.version}. Лаунчер перезапустится автоматически.`;
   else if (u.phase === 'error') text = `Не удалось проверить обновления: ${u.error}`;
@@ -1379,6 +1491,9 @@ function renderUpdates() {
   if (u.phase === 'available') chipText.textContent = `Обновить до ${u.version}`;
   else if (u.phase === 'downloading') chipText.textContent = `Загрузка обновления… ${Math.round(u.percent)}%`;
   else if (u.phase === 'installing') chipText.textContent = 'Установка обновления…';
+
+  renderUpdateGate();
+  refreshLaunchButton();
 }
 
 async function checkForUpdates(manual = false) {
@@ -1386,15 +1501,18 @@ async function checkForUpdates(manual = false) {
   if (u.phase === 'checking' || u.phase === 'downloading' || u.phase === 'installing') return;
   u.phase = 'checking';
   u.error = '';
+  u.installError = '';
   renderUpdates();
   try {
     const res = await invoke('check_update');
     u.current = res.current || u.current;
+    u.offline = Boolean(res.offline);
     if (res.available) {
       u.phase = 'available';
       u.version = res.version || '';
       u.notes = res.notes || '';
-      if (manual) toast(`Доступно обновление ${u.version}`, 'ok', 3600);
+      u.installError = '';
+      if (manual) toast(`Доступно обязательное обновление ${u.version}`, 'ok', 3600);
     } else {
       u.phase = 'none';
       u.version = '';
@@ -1404,8 +1522,8 @@ async function checkForUpdates(manual = false) {
   } catch (err) {
     console.error('update check failed', err);
     u.phase = 'error';
-    u.error = 'нет связи с GitHub';
-    if (manual) toast(`Не удалось проверить обновления: ${u.error}`, 'err', 6000);
+    u.error = 'Нет связи с GitHub или сервером обновлений.';
+    if (manual) toast('Не удалось проверить обновления. Проверь подключение.', 'err', 6000);
   }
   renderUpdates();
 }
@@ -1416,6 +1534,7 @@ async function startUpdate() {
   u.phase = 'downloading';
   u.percent = 0;
   u.error = '';
+  u.installError = '';
   renderUpdates();
   toast(`Загрузка обновления ${u.version}…`, 'info', 3000);
   try {
@@ -1429,6 +1548,7 @@ async function startUpdate() {
     console.error('update install failed', err);
     u.phase = 'available';
     u.percent = 0;
+    u.installError = 'Не удалось установить обновление. Проверь подключение к интернету и попробуй ещё раз.';
     renderUpdates();
     toast('Не удалось установить обновление. Проверь подключение и попробуй ещё раз.', 'err', 6500);
   }
@@ -1578,6 +1698,8 @@ function bindEvents() {
     if (state.update.phase === 'available') startUpdate();
     else switchView('settings');
   };
+  $('update-gate-install').onclick = startUpdate;
+  $('update-gate-retry').onclick = () => checkForUpdates(true);
 
   $('accent').oninput = () => { theme.accent = $('accent').value; applyTheme(); };
   document.querySelectorAll('#side-tabs button').forEach(btn => {
@@ -1612,6 +1734,7 @@ async function loadReleases() {
 async function init() {
   loadTheme();
   bindEvents();
+  refreshLaunchButton();
   listenProgress();
   listenUpdates();
   try {

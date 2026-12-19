@@ -7,11 +7,122 @@ mod license;
 mod store;
 
 use serde_json::{json, Value};
-use std::{sync::Mutex, time::Duration};
+use std::{
+    sync::Mutex,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
 use tauri::{Emitter, State};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
+const UPDATE_CACHE_TTL: u64 = 72 * 3600;
+const UPDATE_VERIFY_FRESH: u64 = 120;
+
 struct PendingUpdate(Mutex<Option<Update>>);
+
+#[derive(Default)]
+struct GateState {
+    required: bool,
+    version: Option<String>,
+    verified_at: u64,
+}
+
+struct UpdateGate(Mutex<GateState>);
+
+fn now_unix() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+fn require_update_message(version: &str) -> String {
+    format!(
+        "Для запуска Minecraft нужно обновить лаунчер до версии {version}. Обновление обязательно."
+    )
+}
+
+fn remember_update_check(latest: &str) {
+    let _ = store::update_config(|cfg| {
+        cfg.update.latest = latest.to_string();
+        cfg.update.checked_at = now_unix();
+        Ok(())
+    });
+}
+
+fn offline_check_valid(current: &str) -> bool {
+    let cfg = store::load_config();
+    let age = now_unix().saturating_sub(cfg.update.checked_at);
+    !cfg.update.latest.is_empty() && cfg.update.latest == current && age <= UPDATE_CACHE_TTL
+}
+
+async fn lookup_update(app: &tauri::AppHandle) -> Result<Option<Update>, String> {
+    let updater = app
+        .updater_builder()
+        .timeout(Duration::from_secs(20))
+        .build()
+        .map_err(|e| e.to_string())?;
+    updater.check().await.map_err(|e| e.to_string())
+}
+
+async fn ensure_launch_allowed(
+    app: &tauri::AppHandle,
+    pending: &PendingUpdate,
+    gate: &UpdateGate,
+) -> Result<(), String> {
+    let current = app_version();
+    let now = now_unix();
+    {
+        let state = gate
+            .0
+            .lock()
+            .map_err(|_| "Состояние обновления недоступно".to_string())?;
+        if state.required {
+            let version = state.version.as_deref().unwrap_or("новую версию");
+            return Err(require_update_message(version));
+        }
+        if state.verified_at > 0 && now.saturating_sub(state.verified_at) < UPDATE_VERIFY_FRESH {
+            return Ok(());
+        }
+    }
+    match lookup_update(app).await {
+        Ok(Some(update)) => {
+            let version = update.version.clone();
+            if let Ok(mut slot) = pending.0.lock() {
+                *slot = Some(update);
+            }
+            if let Ok(mut state) = gate.0.lock() {
+                state.required = true;
+                state.version = Some(version.clone());
+                state.verified_at = 0;
+            }
+            remember_update_check(&version);
+            Err(require_update_message(&version))
+        }
+        Ok(None) => {
+            if let Ok(mut state) = gate.0.lock() {
+                state.required = false;
+                state.version = None;
+                state.verified_at = now_unix();
+            }
+            remember_update_check(&current);
+            Ok(())
+        }
+        Err(err) => {
+            if offline_check_valid(&current) {
+                if let Ok(mut state) = gate.0.lock() {
+                    if !state.required {
+                        state.verified_at = now_unix();
+                    }
+                }
+                Ok(())
+            } else {
+                Err(format!(
+                    "Не удалось проверить обновления перед запуском: {err}. Подключись к интернету и повтори."
+                ))
+            }
+        }
+    }
+}
 
 #[tauri::command]
 fn open_releases() -> Result<(), String> {
@@ -34,33 +145,70 @@ fn app_version() -> String {
 async fn check_update(
     app: tauri::AppHandle,
     pending: State<'_, PendingUpdate>,
+    gate: State<'_, UpdateGate>,
 ) -> Result<Value, String> {
-    let updater = app
-        .updater_builder()
-        .timeout(Duration::from_secs(20))
-        .build()
-        .map_err(|e| e.to_string())?;
-    let update = updater.check().await.map_err(|e| e.to_string())?;
     let current = env!("CARGO_PKG_VERSION").to_string();
-    let mut slot = pending
-        .0
-        .lock()
-        .map_err(|_| "Состояние обновления недоступно".to_string())?;
-    match update {
-        Some(update) => {
+    match lookup_update(&app).await {
+        Ok(Some(update)) => {
+            let version = update.version.clone();
             let info = json!({
                 "available": true,
                 "current": current,
-                "version": update.version,
+                "version": version,
                 "notes": update.body.clone().unwrap_or_default(),
                 "date": update.date.map(|date| date.to_string()),
+                "mandatory": true,
+                "canLaunch": false,
             });
-            *slot = Some(update);
+            {
+                let mut slot = pending
+                    .0
+                    .lock()
+                    .map_err(|_| "Состояние обновления недоступно".to_string())?;
+                *slot = Some(update);
+            }
+            if let Ok(mut state) = gate.0.lock() {
+                state.required = true;
+                state.version = Some(version.clone());
+                state.verified_at = 0;
+            }
+            remember_update_check(&version);
             Ok(info)
         }
-        None => {
-            *slot = None;
-            Ok(json!({ "available": false, "current": current }))
+        Ok(None) => {
+            if let Ok(mut slot) = pending.0.lock() {
+                *slot = None;
+            }
+            if let Ok(mut state) = gate.0.lock() {
+                state.required = false;
+                state.version = None;
+                state.verified_at = now_unix();
+            }
+            remember_update_check(&current);
+            Ok(json!({
+                "available": false,
+                "current": current,
+                "mandatory": true,
+                "canLaunch": true,
+            }))
+        }
+        Err(err) => {
+            if offline_check_valid(&current) {
+                if let Ok(mut state) = gate.0.lock() {
+                    if !state.required {
+                        state.verified_at = now_unix();
+                    }
+                }
+                Ok(json!({
+                    "available": false,
+                    "current": current,
+                    "offline": true,
+                    "mandatory": true,
+                    "canLaunch": true,
+                }))
+            } else {
+                Err(format!("Не удалось проверить обновления: {err}"))
+            }
         }
     }
 }
@@ -239,10 +387,13 @@ async fn open_url(url: String) -> Result<(), String> {
 #[tauri::command]
 async fn launch_game(
     app: tauri::AppHandle,
+    pending: State<'_, PendingUpdate>,
+    gate: State<'_, UpdateGate>,
     visuals: bool,
     loader: String,
     version: String,
 ) -> Result<Value, String> {
+    ensure_launch_allowed(&app, &pending, &gate).await?;
     let worker = app.clone();
     run(move || {
         if visuals {
@@ -308,6 +459,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(PendingUpdate(Mutex::new(None)))
+        .manage(UpdateGate(Mutex::new(GateState::default())))
         .invoke_handler(tauri::generate_handler![
             open_releases,
             app_version,
