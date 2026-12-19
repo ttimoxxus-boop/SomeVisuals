@@ -138,20 +138,51 @@ fn saved_path() -> Result<std::path::PathBuf, String> {
     Ok(store::root()?.join("license.json"))
 }
 
-fn load_saved() -> Option<SavedLicense> {
-    let path = saved_path().ok()?;
+fn backup_path() -> Option<std::path::PathBuf> {
+    if let Some(dir) = std::env::var_os("LOCALAPPDATA") {
+        return Some(
+            std::path::PathBuf::from(dir)
+                .join("SomeVisualsLauncher")
+                .join("license-backup.json"),
+        );
+    }
+    saved_path().ok().map(|path| path.with_file_name("license-backup.json"))
+}
+
+fn read_saved_from(path: &std::path::Path) -> Option<SavedLicense> {
     let raw = std::fs::read_to_string(path).ok()?;
     serde_json::from_str(raw.trim_start_matches('\u{feff}')).ok()
 }
 
+fn load_saved() -> Option<SavedLicense> {
+    let path = saved_path().ok()?;
+    if let Some(saved) = read_saved_from(&path) {
+        return Some(saved);
+    }
+    // The main file is missing or damaged: restore it from the backup copy,
+    // which lives outside the launcher's main data folder.
+    let backup = backup_path()?;
+    let saved = read_saved_from(&backup)?;
+    let data = serde_json::to_vec_pretty(&saved).ok()?;
+    let _ = store::write_atomic(&path, &data);
+    Some(saved)
+}
+
 fn save_saved(saved: &SavedLicense) -> Result<(), String> {
     let data = serde_json::to_vec_pretty(saved).map_err(store::error)?;
-    store::write_atomic(&saved_path()?, &data)
+    store::write_atomic(&saved_path()?, &data)?;
+    if let Some(backup) = backup_path() {
+        let _ = store::write_atomic(&backup, &data);
+    }
+    Ok(())
 }
 
 fn clear_saved() {
     if let Ok(path) = saved_path() {
         let _ = std::fs::remove_file(path);
+    }
+    if let Some(backup) = backup_path() {
+        let _ = std::fs::remove_file(backup);
     }
 }
 

@@ -392,7 +392,7 @@ function renderList() {
     actions.className = 'lic-actions';
     if (lic.boundHwid) {
       actions.append(actionButton('Сбросить привязку', '', async () => {
-        if (!confirm('Сбросить привязку к компьютеру? Ключ можно будет активировать на другом ПК, срок действия сохранится.')) return;
+        if (!confirm('Сбросить привязку к компьютеру? Текущая активация перестанет работать, ключ останется — его можно будет снова ввести, в том числе на этом же ПК. Срок действия сохранится.')) return;
         await runAction(`/api/admin/licenses/${lic.id}/reset`, {}, 'Привязка сброшена');
       }));
     }
@@ -411,17 +411,19 @@ function renderList() {
         await runAction(`/api/admin/licenses/${lic.id}/revoke`, { revoked: true }, 'Ключ отозван');
       }));
     }
-    actions.append(actionButton('Удалить', 'ghost', async () => {
-      if (!confirm('Удалить ключ навсегда? Это действие нельзя отменить.')) return;
-      try {
-        await api(`/api/admin/licenses/${lic.id}`, { method: 'DELETE' });
-        toast('Ключ удалён');
-        await loadLicenses();
-      } catch (err) {
-        if (err.status === 401) return logout('Сессия истекла. Войди заново.');
-        toast(err.message || 'Не удалось удалить ключ', 'err');
-      }
-    }));
+    if (!lic.boundHwid) {
+      actions.append(actionButton('Удалить', 'ghost', async () => {
+        if (!confirm('Удалить неиспользованный ключ навсегда? Это действие нельзя отменить.')) return;
+        try {
+          await api(`/api/admin/licenses/${lic.id}`, { method: 'DELETE' });
+          toast('Ключ удалён');
+          await loadLicenses();
+        } catch (err) {
+          if (err.status === 401) return logout('Сессия истекла. Войди заново.');
+          toast(err.message || 'Не удалось удалить ключ', 'err');
+        }
+      }));
+    }
 
     row.append(keyCol, statusCol, termCol, bindCol, actions);
     box.append(row);

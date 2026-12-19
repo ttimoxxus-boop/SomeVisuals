@@ -416,6 +416,9 @@ async function handleAdmin(req, url, method) {
   if (parts.length === 4 && method === "DELETE") {
     const existing = await store.get(KEY_PREFIX + id, { type: "json", consistency: "strong" });
     if (!existing) return fail(404, "not_found", "Ключ не найден.");
+    if (existing.boundHwid) {
+      return fail(409, "bound", "Ключ привязан к компьютеру — удалять его нельзя. Сначала сбрось привязку или отзови ключ.");
+    }
     await store.delete(KEY_PREFIX + id);
     return ok({ deleted: id });
   }
