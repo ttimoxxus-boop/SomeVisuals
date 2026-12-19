@@ -1271,6 +1271,13 @@ function bindEvents() {
 
   $('update-check').onclick = () => checkForUpdates(true);
   $('update-install').onclick = startUpdate;
+  $('update-github').onclick = async () => {
+    try {
+      await invoke('open_releases');
+    } catch (err) {
+      toast(`Не удалось открыть ссылку: ${err}`, 'err');
+    }
+  };
   $('update-chip').onclick = () => {
     if (state.update.phase === 'available') startUpdate();
     else switchView('settings');

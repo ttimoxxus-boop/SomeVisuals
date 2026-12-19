@@ -13,6 +13,18 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 struct PendingUpdate(Mutex<Option<Update>>);
 
 #[tauri::command]
+fn open_releases() -> Result<(), String> {
+    std::process::Command::new("rundll32.exe")
+        .args([
+            "url.dll,FileProtocolHandler",
+            "https://github.com/ttimoxxus-boop/SomeVisuals/releases/latest",
+        ])
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
 fn app_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
@@ -270,6 +282,7 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(PendingUpdate(Mutex::new(None)))
         .invoke_handler(tauri::generate_handler![
+            open_releases,
             app_version,
             check_update,
             install_update,
