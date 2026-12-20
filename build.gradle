@@ -33,6 +33,7 @@ dependencies {
     modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
 
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+    implementation files('libs/jlayer-1.0.1.jar')
     def sodium = files('sodium-fabric-0.8.15+mc1.21.11.jar')
     modRuntimeOnly sodium
 }
@@ -69,6 +70,9 @@ java {
 jar {
     from("LICENSE.txt") {
         rename { "${it}_${project.archives_base_name}" }
+    }
+    from(zipTree('libs/jlayer-1.0.1.jar')) {
+        include 'javazoom/**'
     }
 }
 

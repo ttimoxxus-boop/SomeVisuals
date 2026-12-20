@@ -22,14 +22,23 @@ public final class HitSoundModule extends Module {
     public final NumberSetting boost = add(new NumberSetting("Crit Pitch Boost", .25f, 0, .6f, .05f));
 
     public HitSoundModule() {
-        super("Custom Sounds", "Локальный звук при ударе", Category.VISUALS);
-        add(new ActionSetting("Refresh Sounds", this::refresh), new ActionSetting("Open Folder", player::openFolder));
+        super("Custom Sounds", "Локальный WAV или MP3-звук при ударе", Category.VISUALS);
+        add(new ActionSetting("Add Sound", this::pickSound),
+                new ActionSetting("Refresh Sounds", this::refresh), new ActionSetting("Open Folder", player::openFolder));
     }
 
     public void refresh() {
         var client = MinecraftClient.getInstance();
         player.refresh(() -> client.execute(() -> {
             if (!sound.getModes().contains(sound.get())) sound.set(sound.getModes().getFirst());
+        }));
+    }
+
+    public void pickSound() {
+        var client = MinecraftClient.getInstance();
+        player.importSounds(imported -> client.execute(() -> {
+            if (imported != null && sound.getModes().contains(imported)) sound.set(imported);
+            else if (!sound.getModes().contains(sound.get())) sound.set(sound.getModes().getFirst());
         }));
     }
 

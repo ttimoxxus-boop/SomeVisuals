@@ -25,14 +25,23 @@ public final class TotemSoundModule extends Module {
     public final NumberSetting pitch = add(new NumberSetting("Pitch", 1, .5f, 1.5f, .05f));
 
     public TotemSoundModule() {
-        super("Totem Sound", "Свой WAV-звук при использовании тотема", Category.VISUALS);
-        add(new ActionSetting("Refresh Sounds", this::refresh), new ActionSetting("Open Folder", player::openFolder));
+        super("Totem Sound", "Свой WAV или MP3-звук при использовании тотема", Category.VISUALS);
+        add(new ActionSetting("Add Sound", this::pickSound),
+                new ActionSetting("Refresh Sounds", this::refresh), new ActionSetting("Open Folder", player::openFolder));
     }
 
     public void refresh() {
         var client = MinecraftClient.getInstance();
         player.refresh(() -> client.execute(() -> {
             if (!sound.getModes().contains(sound.get())) sound.set(sound.getModes().getFirst());
+        }));
+    }
+
+    public void pickSound() {
+        var client = MinecraftClient.getInstance();
+        player.importSounds(imported -> client.execute(() -> {
+            if (imported != null && sound.getModes().contains(imported)) sound.set(imported);
+            else if (!sound.getModes().contains(sound.get())) sound.set(sound.getModes().getFirst());
         }));
     }
 

@@ -1,6 +1,10 @@
 package com.somevisuals.client.utility;
 
 import com.somevisuals.client.SomeVisualsClient;
+import javazoom.jl.decoder.Bitstream;
+import javazoom.jl.decoder.Decoder;
+import javazoom.jl.decoder.Header;
+import javazoom.jl.decoder.SampleBuffer;
 import net.fabricmc.loader.api.FabricLoader;
 
 import javax.sound.sampled.AudioFormat;
@@ -9,11 +13,17 @@ import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.FloatControl;
 import javax.sound.sampled.SourceDataLine;
 import java.awt.Desktop;
+import java.awt.FileDialog;
+import java.awt.Frame;
 import java.io.BufferedInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -22,11 +32,12 @@ import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 public final class HitSoundPlayer {
     private static final List<String> PRESETS = List.of("Click", "Bell", "Pop", "Glass", "Chime", "Metal", "Bass", "Blip", "Wood", "Crystal");
-    private static final int MAX_PCM = 2 * 1024 * 1024;
-    private static final int MAX_CACHE = 32 * 1024 * 1024;
+    private static final int MAX_PCM = 12 * 1024 * 1024;
+    private static final int MAX_CACHE = 64 * 1024 * 1024;
     private final Path folder;
     private final List<String> presets;
     private final String presetResource;
@@ -61,7 +72,7 @@ public final class HitSoundPlayer {
                 for (String preset : presets) {
                     String path = "/assets/somevisuals/sounds/" + presetResource + "/" + preset.toLowerCase(Locale.ROOT) + ".wav";
                     try (InputStream stream = HitSoundPlayer.class.getResourceAsStream(path)) {
-                        if (stream != null) samples.put(preset, decode(stream));
+                        if (stream != null) samples.put(preset, decodeWav(stream));
                     } catch (Exception e) {
                         SomeVisualsClient.LOGGER.warn("Cannot load sound preset {}", preset, e);
                     }
@@ -71,18 +82,20 @@ public final class HitSoundPlayer {
                 Files.createDirectories(folder);
                 int cached = 0;
                 try (var paths = Files.list(folder)) {
-                    for (Path path : paths.filter(Files::isRegularFile).filter(p -> p.getFileName().toString()
-                            .toLowerCase(Locale.ROOT).endsWith(".wav")).sorted().toList()) {
+                    for (Path path : paths.filter(Files::isRegularFile).filter(p -> isSupported(p.getFileName().toString()))
+                            .sorted().toList()) {
+                        String fileName = path.getFileName().toString();
                         try (InputStream stream = Files.newInputStream(path)) {
-                            Sample sample = decode(stream);
+                            Sample sample = fileName.toLowerCase(Locale.ROOT).endsWith(".mp3")
+                                    ? decodeMp3(stream) : decodeWav(stream);
                             if (cached + sample.pcm.length > MAX_CACHE) {
-                                SomeVisualsClient.LOGGER.warn("Sound cache is full; skipping remaining WAV files");
+                                SomeVisualsClient.LOGGER.warn("Sound cache is full; skipping remaining sound files");
                                 break;
                             }
-                            samples.put(path.getFileName().toString(), sample);
+                            samples.put(fileName, sample);
                             cached += sample.pcm.length;
                         } catch (Exception e) {
-                            SomeVisualsClient.LOGGER.warn("Cannot load sound file {}: {}", path.getFileName(), e.toString());
+                            SomeVisualsClient.LOGGER.warn("Cannot load sound file {}: {}", fileName, e.toString());
                         }
                     }
                 }
@@ -100,11 +113,65 @@ public final class HitSoundPlayer {
         loader.execute(() -> {
             try {
                 Files.createDirectories(folder);
-                Desktop.getDesktop().open(folder.toFile());
+                if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) {
+                    Desktop.getDesktop().open(folder.toFile());
+                    return;
+                }
+            } catch (Exception e) {
+                SomeVisualsClient.LOGGER.warn("Desktop.open failed for sound folder {}, trying shell", folder, e);
+            }
+            try {
+                String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+                if (os.contains("win")) new ProcessBuilder("explorer.exe", folder.toAbsolutePath().toString()).start();
+                else if (os.contains("mac")) new ProcessBuilder("open", folder.toAbsolutePath().toString()).start();
+                else new ProcessBuilder("xdg-open", folder.toAbsolutePath().toString()).start();
             } catch (Exception e) {
                 SomeVisualsClient.LOGGER.warn("Cannot open sound folder {}", folder, e);
             }
         });
+    }
+
+    /**
+     * Opens a file picker, copies the selected WAV/MP3 files into the sound
+     * folder, then reloads the bank and reports the first imported file name
+     * (or null when nothing was selected) on the loader thread.
+     */
+    public void importSounds(Consumer<String> onDone) {
+        Thread picker = new Thread(() -> {
+            List<String> imported = new ArrayList<>();
+            try {
+                Files.createDirectories(folder);
+                FileDialog dialog = new FileDialog((Frame) null, "Some Visuals — добавить звук (WAV / MP3)", FileDialog.LOAD);
+                dialog.setDirectory(folder.toAbsolutePath().toString());
+                dialog.setFilenameFilter((dir, name) -> isSupported(name));
+                dialog.setMultipleMode(true);
+                dialog.setVisible(true);
+                File[] files = dialog.getFiles();
+                if (files != null) {
+                    for (File file : files) {
+                        Path source = file.toPath();
+                        String name = source.getFileName().toString();
+                        if (!Files.isRegularFile(source) || !isSupported(name)) continue;
+                        Path target = folder.resolve(name);
+                        if (!source.toAbsolutePath().normalize().equals(target.toAbsolutePath().normalize())) {
+                            Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING);
+                        }
+                        imported.add(name);
+                    }
+                }
+            } catch (Exception e) {
+                SomeVisualsClient.LOGGER.warn("Cannot import sound files", e);
+            }
+            String first = imported.isEmpty() ? null : imported.getFirst();
+            refresh(() -> onDone.accept(first));
+        }, "Some Visuals sound picker");
+        picker.setDaemon(true);
+        picker.start();
+    }
+
+    private static boolean isSupported(String name) {
+        String lower = name.toLowerCase(Locale.ROOT);
+        return lower.endsWith(".wav") || lower.endsWith(".mp3");
     }
 
     public boolean play(String name, float volume, float pitch) {
@@ -132,18 +199,66 @@ public final class HitSoundPlayer {
         return true;
     }
 
-    private static Sample decode(InputStream stream) throws Exception {
+    private static Sample decodeWav(InputStream stream) throws Exception {
         try (AudioInputStream audio = AudioSystem.getAudioInputStream(new BufferedInputStream(stream))) {
             var format = audio.getFormat();
             int channels = format.getChannels();
             if (channels < 1 || channels > 2 || format.getSampleRate() <= 0) throw new IOException("Expected mono or stereo WAV");
             var pcm = new AudioFormat(format.getSampleRate(), 16, channels, true, false);
             try (AudioInputStream decoded = AudioSystem.getAudioInputStream(pcm, audio)) {
-                byte[] bytes = decoded.readNBytes(MAX_PCM + pcm.getFrameSize());
-                if (bytes.length == 0 || bytes.length > MAX_PCM) throw new IOException("Empty WAV or decoded audio exceeds 2 MiB");
+                byte[] bytes = decoded.readNBytes(MAX_PCM);
+                int frameSize = pcm.getFrameSize();
+                if (bytes.length >= frameSize) bytes = java.util.Arrays.copyOf(bytes, bytes.length - bytes.length % frameSize);
+                if (bytes.length == 0) throw new IOException("Empty WAV");
                 return new Sample(pcm, bytes);
             }
         }
+    }
+
+    private static Sample decodeMp3(InputStream stream) throws Exception {
+        Bitstream bitstream = new Bitstream(new BufferedInputStream(stream));
+        Decoder decoder = new Decoder();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        int channels = 0, frequency = 0;
+        try {
+            while (true) {
+                Header header = bitstream.readFrame();
+                if (header == null) break;
+                try {
+                    SampleBuffer frame = (SampleBuffer) decoder.decodeFrame(header, bitstream);
+                    if (frame != null) {
+                        int frameChannels = frame.getChannelCount();
+                        int frameRate = frame.getSampleFrequency();
+                        if (channels == 0) {
+                            channels = frameChannels;
+                            frequency = frameRate;
+                        }
+                        if (frameChannels == channels && frameRate == frequency) {
+                            short[] samples = frame.getBuffer();
+                            int length = frame.getBufferLength();
+                            int fit = Math.min(length, (MAX_PCM - out.size()) / 2);
+                            for (int i = 0; i < fit; i++) {
+                                short value = samples[i];
+                                out.write(value & 0xFF);
+                                out.write((value >>> 8) & 0xFF);
+                            }
+                            if (fit < length) break;
+                        }
+                    }
+                } finally {
+                    bitstream.closeFrame();
+                }
+            }
+        } finally {
+            try {
+                bitstream.close();
+            } catch (Exception ignored) {
+            }
+        }
+        if (channels < 1 || channels > 2 || frequency <= 0 || out.size() == 0) {
+            throw new IOException("Unsupported or empty MP3 file");
+        }
+        return new Sample(new AudioFormat(frequency, 16, channels, true, false), out.toByteArray());
     }
 
     private static byte[] resample(Sample sample, float pitch, float gain) {
