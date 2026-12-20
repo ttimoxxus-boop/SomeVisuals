@@ -26,6 +26,19 @@ const state = {
   busy: false,
   buildSwitching: false,
   kind: 'mod',
+  installedMode: false,
+  installed: {
+    items: [],
+    request: 0,
+    loading: false,
+    checking: false,
+    updatingAll: false,
+    updatingProject: '',
+    toggling: '',
+    deleting: false,
+    status: '',
+    error: '',
+  },
   page: 0,
   request: 0,
   msSession: null,
@@ -39,7 +52,7 @@ const state = {
     submitting: false,
     returnFocus: null,
   },
-  confirm: { id: '', busy: false, returnFocus: null },
+  confirm: { kind: 'build', id: '', item: null, busy: false, returnFocus: null },
   update: {
     phase: 'idle',
     current: '',
@@ -349,6 +362,7 @@ function renderPlay() {
   $('visuals-showcase').hidden = !visuals;
   $('build-manage').hidden = !build;
   if (build) {
+    $('clone-build').setAttribute('aria-label', `Клонировать сборку «${build.name}»`);
     $('rename-build').setAttribute('aria-label', `Переименовать сборку «${build.name}»`);
     $('delete-build').setAttribute('aria-label', `Удалить сборку «${build.name}»`);
   }
@@ -430,7 +444,7 @@ async function selectVisuals() {
       setHeadStatus('err', 'Не удалось сохранить выбор');
     }
     renderAll();
-    if (state.view === 'mods') searchMods();
+    if (state.view === 'mods') refreshModsView();
   } finally {
     state.buildSwitching = false;
   }
@@ -445,7 +459,7 @@ async function selectBuild(id) {
     applyState(s);
     setHeadStatus('', 'Готово к запуску');
     renderAll();
-    if (state.view === 'mods') searchMods();
+    if (state.view === 'mods') refreshModsView();
   } catch (err) {
     toast(String(err), 'err');
   } finally {
@@ -508,14 +522,21 @@ async function loadBuildLoaders(version) {
   renderBuildFormLoaders();
 }
 
+function cloneDefaultName(name) {
+  const suffix = ' (копия)';
+  const base = Array.from(name || '').slice(0, 48 - suffix.length).join('').trim();
+  return `${base || 'Сборка'}${suffix}`;
+}
+
 function openBuildModal(mode = 'create') {
   if (state.busy) return;
   const rename = mode === 'rename';
+  const clone = mode === 'clone';
   const build = currentBuild();
-  if (rename && !build) return;
+  if ((rename || clone) && !build) return;
   const form = state.buildForm;
-  form.mode = rename ? 'rename' : 'create';
-  form.id = rename ? build.id : '';
+  form.mode = mode;
+  form.id = rename || clone ? build.id : '';
   form.submitting = false;
   form.loadersReq++;
   form.loaders = null;
@@ -523,22 +544,27 @@ function openBuildModal(mode = 'create') {
   form.version = '';
   form.returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
-  $('build-modal-title').textContent = rename ? 'Переименовать сборку' : 'Новая сборка';
-  $('build-modal-sub').textContent = rename
-    ? 'Новое название для выбранной сборки. Версия и загрузчик не меняются.'
-    : 'Своё название, версия Minecraft и загрузчик. У сборки будет отдельная папка.';
-  $('build-create-fields').hidden = rename;
+  $('build-modal-title').textContent = clone ? 'Клонировать сборку' : rename ? 'Переименовать сборку' : 'Новая сборка';
+  $('build-modal-sub').textContent = clone
+    ? 'Копия выбранной сборки: название и содержимое. Версия и загрузчик сохранятся.'
+    : rename
+      ? 'Новое название для выбранной сборки. Версия и загрузчик не меняются.'
+      : 'Своё название, версия Minecraft и загрузчик. У сборки будет отдельная папка.';
+  $('build-create-fields').hidden = rename || clone;
+  $('build-clone-fields').hidden = !clone;
   $('build-error').hidden = true;
   $('build-error').textContent = '';
   $('build-name').disabled = false;
-  $('build-name').value = rename ? build.name : '';
+  $('build-name').value = clone ? cloneDefaultName(build.name) : rename ? build.name : '';
+  $('build-copy').checked = true;
+  $('build-copy').disabled = false;
   $('build-version').disabled = false;
   $('build-submit').disabled = false;
-  $('build-submit').textContent = rename ? 'Сохранить' : 'Создать сборку';
+  $('build-submit').textContent = clone ? 'Клонировать' : rename ? 'Сохранить' : 'Создать сборку';
   $('build-dismiss').disabled = false;
   $('build-cancel').disabled = false;
 
-  if (!rename) {
+  if (!rename && !clone) {
     const preferred = build && build.loader ? build.loader : 'fabric';
     const version = fillBuildVersions(currentVersion());
     form.loader = preferred;
@@ -550,7 +576,7 @@ function openBuildModal(mode = 'create') {
   requestAnimationFrame(() => {
     $('build-name').focus();
     $('build-name').select();
-    if (!rename) placeSegThumb($('build-loader-tabs'), false);
+    if (!rename && !clone) placeSegThumb($('build-loader-tabs'), false);
   });
 }
 
@@ -570,6 +596,8 @@ async function submitBuildForm(event) {
   const form = state.buildForm;
   if (form.submitting) return;
   const rename = form.mode === 'rename';
+  const clone = form.mode === 'clone';
+  const creating = !rename && !clone;
   const name = $('build-name').value.trim();
   const errEl = $('build-error');
   if (!name) {
@@ -580,7 +608,7 @@ async function submitBuildForm(event) {
   }
   errEl.hidden = true;
   const version = $('build-version').value;
-  if (!rename && !/^[A-Za-z0-9._-]+$/.test(version || '')) {
+  if (creating && !/^[A-Za-z0-9._-]+$/.test(version || '')) {
     errEl.textContent = 'Выбери версию Minecraft';
     errEl.hidden = false;
     return;
@@ -589,25 +617,38 @@ async function submitBuildForm(event) {
   const btn = $('build-submit');
   const label = btn.textContent;
   btn.disabled = true;
-  btn.textContent = rename ? 'Сохраняем…' : 'Создаём…';
+  btn.textContent = clone ? 'Копируем…' : rename ? 'Сохраняем…' : 'Создаём…';
   $('build-dismiss').disabled = true;
   $('build-cancel').disabled = true;
   $('build-name').disabled = true;
   $('build-version').disabled = true;
+  $('build-copy').disabled = true;
   document.querySelectorAll('#build-loader-tabs button').forEach(b => { b.disabled = true; });
   try {
-    const s = rename
-      ? await invoke('rename_build', { id: form.id, name })
-      : await invoke('create_build', { name, version, loader: form.loader || '' });
+    const s = clone
+      ? await invoke('clone_build', { id: form.id, name, copy: $('build-copy').checked })
+      : rename
+        ? await invoke('rename_build', { id: form.id, name })
+        : await invoke('create_build', { name, version, loader: form.loader || '' });
+    const clonedWithContent = clone && $('build-copy').checked;
     form.submitting = false;
     $('build-version').disabled = false;
     $('build-name').disabled = false;
+    $('build-copy').disabled = false;
     closeBuildModal(true);
     applyState(s);
     setHeadStatus('', 'Готово к запуску');
     renderAll();
-    if (state.view === 'mods') searchMods();
-    toast(rename ? 'Сборка переименована' : `Сборка «${name}» создана`, 'ok', 2800);
+    if (state.view === 'mods') refreshModsView();
+    toast(
+      clone
+        ? (clonedWithContent ? `Сборка «${name}» склонирована с модами и настройками` : `Создана пустая копия сборки «${name}»`)
+        : rename
+          ? 'Сборка переименована'
+          : `Сборка «${name}» создана`,
+      'ok',
+      2800
+    );
     if (!rename) {
       const createdId = state.settings.build;
       requestAnimationFrame(() => {
@@ -628,6 +669,7 @@ async function submitBuildForm(event) {
     $('build-cancel').disabled = false;
     $('build-name').disabled = false;
     $('build-version').disabled = false;
+    $('build-copy').disabled = false;
     renderBuildFormLoaders();
     $('build-name').focus();
   }
@@ -636,6 +678,8 @@ async function submitBuildForm(event) {
 function openDeleteConfirm() {
   const build = currentBuild();
   if (!build || state.busy) return;
+  state.confirm.kind = 'build';
+  state.confirm.item = null;
   state.confirm.id = build.id;
   state.confirm.busy = false;
   state.confirm.returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -655,7 +699,7 @@ function closeConfirm(force = false) {
   if (state.confirm.busy && !force) return;
   $('confirm-modal').hidden = true;
   const back = state.confirm.returnFocus;
-  state.confirm = { id: '', busy: false, returnFocus: null };
+  state.confirm = { kind: 'build', id: '', item: null, busy: false, returnFocus: null };
   if (back && back.isConnected && !back.hidden && !back.disabled) back.focus();
 }
 
@@ -672,11 +716,11 @@ async function confirmDeleteBuild() {
   try {
     const s = await invoke('delete_build', { id });
     $('confirm-modal').hidden = true;
-    state.confirm = { id: '', busy: false, returnFocus: null };
+    state.confirm = { kind: 'build', id: '', item: null, busy: false, returnFocus: null };
     applyState(s);
     setHeadStatus('', 'Готово к запуску');
     renderAll();
-    if (state.view === 'mods') searchMods();
+    if (state.view === 'mods') refreshModsView();
     toast('Сборка удалена', 'info', 2600);
     const target = $('profiles').querySelector('.profile-card.selected') || $('create-build');
     if (target && !target.disabled) target.focus();
@@ -735,6 +779,8 @@ function refreshLaunchButton() {
   $('launch-title').textContent = state.busy ? 'Запуск…' : (reason || 'Играть');
   const create = $('create-build');
   if (create) create.disabled = state.busy;
+  const clone = $('clone-build');
+  if (clone) clone.disabled = state.busy;
   const rename = $('rename-build');
   if (rename) rename.disabled = state.busy;
   const remove = $('delete-build');
@@ -1342,6 +1388,7 @@ function syncModKind() {
     b.setAttribute('aria-selected', String(on));
   });
   placeSegThumb($('kind-tabs'));
+  syncModsModeUI();
 }
 
 function skeletonGrid() {
@@ -1489,6 +1536,428 @@ async function installMod(hit, kind, btn, titleRow) {
     btn.textContent = 'Повторить';
     toast(String(err), 'err', 6000);
   }
+}
+
+/* ---------------- installed content ---------------- */
+function installedTarget() {
+  return {
+    visuals: isVisuals(),
+    build: currentBuildId(),
+    loader: currentLoader(),
+    version: currentVersion(),
+    kind: state.kind,
+  };
+}
+
+function installedKindWord(kind) {
+  return kind === 'mod' ? 'модов' : kind === 'resourcepack' ? 'ресурспаков' : 'шейдеров';
+}
+
+function syncModsModeUI() {
+  const toggle = $('installed-toggle');
+  const on = state.installedMode;
+  toggle.classList.toggle('active', on);
+  toggle.setAttribute('aria-pressed', String(on));
+  $('search').hidden = on;
+  $('installed-bar').hidden = !on;
+  document.querySelector('.pagination').hidden = on;
+  const inst = state.installed;
+  const anyBusy = inst.loading || inst.checking || inst.updatingAll
+    || Boolean(inst.updatingProject) || Boolean(inst.toggling) || inst.deleting;
+  const checkBtn = $('check-updates');
+  const allBtn = $('update-all');
+  checkBtn.disabled = anyBusy || !inst.items.some(item => !item.missing);
+  allBtn.disabled = anyBusy || !inst.items.some(item => item.update && !item.missing && !item.protected);
+  checkBtn.innerHTML = inst.checking
+    ? '<span class="spinner spinner-sm"></span>Проверяем…'
+    : `${svgIcon('i-refresh')}Проверить обновления`;
+  allBtn.innerHTML = inst.updatingAll
+    ? '<span class="spinner spinner-sm"></span>Обновляем…'
+    : `${svgIcon('i-download')}Обновить всё`;
+  $('installed-status').textContent = inst.status;
+}
+
+function refreshModsView() {
+  if (state.view !== 'mods') return;
+  if (state.installedMode) {
+    const inst = state.installed;
+    inst.items = [];
+    inst.status = '';
+    inst.error = '';
+    loadInstalled();
+  } else {
+    searchMods();
+  }
+}
+
+function mergeInstalledItems(items, previousItems) {
+  const updates = new Map();
+  for (const item of previousItems || []) {
+    if (item.update && item.project) updates.set(item.project, item);
+  }
+  return items.map(item => {
+    if (item.update || item.missing || !item.project || !updates.has(item.project)) return item;
+    const prev = updates.get(item.project);
+    const sameVersion = prev.version_id && item.version_id ? prev.version_id === item.version_id : true;
+    return sameVersion ? { ...item, update: prev.update } : item;
+  });
+}
+
+async function loadInstalled() {
+  if (state.view !== 'mods' || !state.installedMode) return;
+  syncModKind();
+  const inst = state.installed;
+  const token = ++inst.request;
+  inst.loading = true;
+  inst.error = '';
+  if (!inst.items.length) skeletonGrid();
+  syncModsModeUI();
+  try {
+    const result = await invoke('installed', installedTarget());
+    if (token !== inst.request) return;
+    const items = Array.isArray(result && result.items) ? result.items : [];
+    inst.items = mergeInstalledItems(items, inst.items);
+    inst.loading = false;
+    renderInstalled();
+  } catch (err) {
+    if (token !== inst.request) return;
+    inst.loading = false;
+    inst.error = String(err);
+    renderInstalled();
+  }
+  syncModsModeUI();
+}
+
+function renderInstalled() {
+  const inst = state.installed;
+  const box = $('results');
+  if (inst.loading && !inst.items.length) {
+    skeletonGrid();
+    return;
+  }
+  box.replaceChildren();
+  if (inst.error && !inst.items.length) {
+    const msg = document.createElement('div');
+    msg.className = 'results-message';
+    msg.textContent = `Не удалось открыть список: ${inst.error}`;
+    box.append(msg);
+    return;
+  }
+  if (!inst.items.length) {
+    const msg = document.createElement('div');
+    msg.className = 'results-message';
+    msg.textContent = `В этой сборке пока нет ${installedKindWord(state.kind)}. Переключись обратно в каталог и установи что-нибудь — файлы из папки тоже появятся здесь.`;
+    box.append(msg);
+    return;
+  }
+  inst.items.forEach((item, i) => box.append(installedCard(item, i)));
+}
+
+function installedCard(item, index) {
+  const inst = state.installed;
+  const card = document.createElement('article');
+  card.className = 'result-card installed-card';
+  if (item.missing) card.classList.add('is-missing');
+  else if (!item.enabled) card.classList.add('is-disabled');
+  card.style.setProperty('--i', Math.min(index, 10));
+
+  const iconUrl = String(item.icon_url || '');
+  let icon;
+  if (iconUrl.startsWith('https://cdn.modrinth.com/')) {
+    icon = document.createElement('img');
+    icon.className = 'result-icon';
+    icon.src = iconUrl;
+    icon.alt = '';
+    icon.loading = 'lazy';
+  } else {
+    icon = document.createElement('div');
+    icon.className = 'result-icon';
+    const fallback = state.kind === 'mod' ? 'i-box' : state.kind === 'resourcepack' ? 'i-hud' : 'i-sky';
+    icon.innerHTML = svgIcon(fallback);
+  }
+
+  const body = document.createElement('div');
+  body.className = 'result-body';
+  const titleRow = document.createElement('div');
+  titleRow.className = 'result-title';
+  const title = document.createElement('strong');
+  title.textContent = item.title || item.filename || 'Без названия';
+  title.title = title.textContent;
+  titleRow.append(title);
+  if (item.protected) {
+    const pill = document.createElement('span');
+    pill.className = 'pill';
+    pill.textContent = 'Встроен';
+    pill.title = item.protected_reason ? `Защищён: ${item.protected_reason}` : 'Защищённый файл сборки';
+    titleRow.append(pill);
+  } else if (item.missing) {
+    const pill = document.createElement('span');
+    pill.className = 'pill warn';
+    pill.textContent = 'Файл отсутствует';
+    titleRow.append(pill);
+  } else if (!item.enabled) {
+    const pill = document.createElement('span');
+    pill.className = 'pill';
+    pill.textContent = 'Выключен';
+    titleRow.append(pill);
+  }
+  if (item.update && !item.missing && !item.protected) {
+    const pill = document.createElement('span');
+    pill.className = 'pill accent';
+    pill.textContent = 'Обновление';
+    if (item.update.version_number) pill.title = `Доступна версия ${item.update.version_number}`;
+    titleRow.append(pill);
+  }
+
+  const desc = document.createElement('p');
+  desc.className = 'result-desc';
+  desc.textContent = item.description
+    || (item.managed ? 'Установлено из каталога Modrinth.' : 'Файл добавлен вручную.');
+  body.append(titleRow, desc);
+
+  if (item.filename) {
+    const file = document.createElement('span');
+    file.className = 'installed-file';
+    file.textContent = item.filename;
+    file.title = item.filename;
+    body.append(file);
+  }
+
+  const foot = document.createElement('div');
+  foot.className = 'installed-foot';
+  const version = document.createElement('span');
+  version.className = 'installed-version';
+  const versionBits = [];
+  if (item.version_number) versionBits.push(item.version_number);
+  if (item.update && item.update.version_number) versionBits.push(`→ ${item.update.version_number}`);
+  version.textContent = versionBits.join(' ');
+  const actions = document.createElement('div');
+  actions.className = 'installed-actions';
+  const locked = Boolean(inst.toggling) || inst.deleting || inst.checking || inst.updatingAll || Boolean(inst.updatingProject);
+
+  if (item.protected) {
+    // The launcher owns this file; there is nothing to toggle or remove.
+  } else if (item.missing) {
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'btn small ghost danger';
+    del.innerHTML = `${svgIcon('i-trash')}Убрать запись`;
+    del.disabled = locked;
+    del.onclick = () => openDeleteInstalledConfirm(item);
+    actions.append(del);
+  } else {
+    const toggling = inst.toggling === item.filename;
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'btn small ghost';
+    toggle.innerHTML = toggling ? '<span class="spinner spinner-sm"></span>' : (item.enabled ? 'Выключить' : 'Включить');
+    toggle.setAttribute('aria-label', `${item.enabled ? 'Выключить' : 'Включить'} «${item.title || item.filename}»`);
+    toggle.disabled = locked;
+    toggle.onclick = () => toggleInstalledItem(item);
+    actions.append(toggle);
+
+    if (item.update && item.project) {
+      const updating = inst.updatingProject === item.project;
+      const upd = document.createElement('button');
+      upd.type = 'button';
+      upd.className = 'btn small';
+      upd.innerHTML = updating ? '<span class="spinner spinner-sm"></span>Обновляем…' : `${svgIcon('i-download')}Обновить`;
+      upd.disabled = locked;
+      upd.onclick = () => updateInstalledItem(item);
+      actions.append(upd);
+    }
+
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'btn small ghost danger';
+    del.innerHTML = `${svgIcon('i-trash')}Удалить`;
+    del.setAttribute('aria-label', `Удалить «${item.title || item.filename}»`);
+    del.disabled = locked;
+    del.onclick = () => openDeleteInstalledConfirm(item);
+    actions.append(del);
+  }
+
+  foot.append(version, actions);
+  body.append(foot);
+  card.append(icon, body);
+  return card;
+}
+
+async function checkModUpdates() {
+  const inst = state.installed;
+  if (inst.loading || inst.checking || inst.updatingAll || inst.updatingProject || inst.toggling || inst.deleting) return;
+  if (!inst.items.some(item => !item.missing)) {
+    toast('В папке нет файлов для проверки', 'info', 2600);
+    return;
+  }
+  inst.checking = true;
+  inst.status = 'Проверяем обновления…';
+  syncModsModeUI();
+  try {
+    const result = await invoke('check_mod_updates', installedTarget());
+    inst.items = Array.isArray(result && result.items) ? result.items : [];
+    inst.checking = false;
+    const checked = Number(result && result.checked) || 0;
+    const updates = Number(result && result.updates) || 0;
+    inst.status = updates > 0
+      ? `Найдено обновлений: ${updates} · проверено файлов: ${checked}`
+      : `Обновлений нет · проверено файлов: ${checked}`;
+    renderInstalled();
+    syncModsModeUI();
+    if (updates > 0) toast(`Доступно обновлений: ${updates}`, 'info', 3200);
+  } catch (err) {
+    inst.checking = false;
+    inst.status = '';
+    syncModsModeUI();
+    toast(String(err), 'err', 6000);
+  }
+}
+
+async function toggleInstalledItem(item) {
+  const inst = state.installed;
+  if (inst.checking || inst.updatingAll || inst.updatingProject || inst.toggling || inst.deleting) return;
+  inst.toggling = item.filename;
+  renderInstalled();
+  syncModsModeUI();
+  try {
+    const result = await invoke('set_installed_enabled', {
+      filename: item.filename,
+      enabled: !item.enabled,
+      ...installedTarget(),
+    });
+    inst.toggling = '';
+    const toggled = Array.isArray(result && result.items) ? result.items : [];
+    inst.items = mergeInstalledItems(toggled, inst.items);
+    renderInstalled();
+    syncModsModeUI();
+    toast(item.enabled ? `«${item.title || item.filename}» выключен` : `«${item.title || item.filename}» включён`, 'ok', 2400);
+  } catch (err) {
+    inst.toggling = '';
+    renderInstalled();
+    syncModsModeUI();
+    toast(String(err), 'err', 5000);
+  }
+}
+
+async function updateInstalledItem(item) {
+  const inst = state.installed;
+  if (!item.project || inst.checking || inst.updatingAll || inst.updatingProject || inst.toggling || inst.deleting) return;
+  inst.updatingProject = item.project;
+  inst.status = `Обновляем «${item.title || item.filename}»…`;
+  renderInstalled();
+  syncModsModeUI();
+  try {
+    const result = await invoke('update_installed', { project: item.project, ...installedTarget() });
+    inst.updatingProject = '';
+    const updated = Number(result && result.updated) || 0;
+    await loadInstalled();
+    inst.status = updated > 1
+      ? `«${item.title || item.filename}» обновлён, файлов: ${updated}`
+      : `«${item.title || item.filename}» обновлён`;
+    syncModsModeUI();
+    toast(inst.status, 'ok', 3200);
+  } catch (err) {
+    inst.updatingProject = '';
+    inst.status = '';
+    renderInstalled();
+    syncModsModeUI();
+    toast(String(err), 'err', 6000);
+  }
+}
+
+async function updateAllInstalled() {
+  const inst = state.installed;
+  if (inst.loading || inst.checking || inst.updatingAll || inst.updatingProject || inst.toggling || inst.deleting) return;
+  inst.updatingAll = true;
+  inst.status = 'Обновляем установленные файлы…';
+  renderInstalled();
+  syncModsModeUI();
+  try {
+    const result = await invoke('update_all_installed', installedTarget());
+    const updated = Number(result && result.updated) || 0;
+    const errors = Array.isArray(result && result.errors) ? result.errors : [];
+    inst.updatingAll = false;
+    await loadInstalled();
+    inst.status = updated > 0 ? `Обновлено проектов: ${updated}` : 'Обновлений нет';
+    if (errors.length) {
+      inst.status += ` · с ошибкой: ${errors.length}`;
+      toast(errors[0], 'warn', 6000);
+    } else {
+      toast(inst.status, 'ok', 3200);
+    }
+    syncModsModeUI();
+  } catch (err) {
+    inst.updatingAll = false;
+    inst.status = '';
+    renderInstalled();
+    syncModsModeUI();
+    toast(String(err), 'err', 6000);
+  }
+}
+
+function openDeleteInstalledConfirm(item) {
+  const inst = state.installed;
+  if (inst.checking || inst.updatingAll || inst.updatingProject || inst.toggling || inst.deleting) return;
+  state.confirm.kind = 'file';
+  state.confirm.id = '';
+  state.confirm.item = item;
+  state.confirm.busy = false;
+  state.confirm.returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  $('confirm-title').textContent = item.missing ? 'Убрать запись?' : 'Удалить файл?';
+  $('confirm-sub').textContent = item.missing ? 'Файла на диске уже нет' : 'Файл будет удалён из папки сборки';
+  $('confirm-text').textContent = item.missing
+    ? `Запись об установке «${item.title || item.filename}» будет удалена. Если файл вернётся в папку, он появится как добавленный вручную.`
+    : `Файл «${item.filename}» будет удалён из папки сборки.${item.project ? ' Запись об установке тоже удалится — при желании проект можно поставить заново из каталога.' : ''}`;
+  $('confirm-error').hidden = true;
+  $('confirm-error').textContent = '';
+  $('confirm-ok').disabled = false;
+  $('confirm-ok').textContent = item.missing ? 'Убрать запись' : 'Удалить файл';
+  $('confirm-cancel').disabled = false;
+  $('confirm-modal').hidden = false;
+  requestAnimationFrame(() => $('confirm-cancel').focus());
+}
+
+async function confirmDeleteInstalled() {
+  const inst = state.installed;
+  const item = state.confirm.item;
+  if (!item || state.confirm.busy) return;
+  state.confirm.busy = true;
+  inst.deleting = true;
+  const ok = $('confirm-ok');
+  const cancel = $('confirm-cancel');
+  ok.disabled = true;
+  cancel.disabled = true;
+  ok.textContent = 'Удаляем…';
+  $('confirm-error').hidden = true;
+  try {
+    const result = await invoke('delete_installed', {
+      filename: item.filename || '',
+      project: item.project || '',
+      ...installedTarget(),
+    });
+    const deleted = Array.isArray(result && result.items) ? result.items : [];
+    inst.items = mergeInstalledItems(deleted, inst.items);
+    inst.deleting = false;
+    $('confirm-modal').hidden = true;
+    state.confirm = { kind: 'build', id: '', item: null, busy: false, returnFocus: null };
+    renderInstalled();
+    syncModsModeUI();
+    toast(item.missing ? 'Запись убрана' : `Файл «${item.filename}» удалён`, 'info', 2800);
+  } catch (err) {
+    state.confirm.busy = false;
+    inst.deleting = false;
+    ok.disabled = false;
+    cancel.disabled = false;
+    ok.textContent = item.missing ? 'Убрать запись' : 'Удалить файл';
+    const errEl = $('confirm-error');
+    errEl.textContent = String(err);
+    errEl.hidden = false;
+  }
+}
+
+function confirmAction() {
+  if (state.confirm.kind === 'file') confirmDeleteInstalled();
+  else confirmDeleteBuild();
 }
 
 /* ---------------- settings ---------------- */
@@ -1886,7 +2355,7 @@ function switchView(view) {
   requestAnimationFrame(() => placeVisibleThumbs(true));
   if (view === 'mods') {
     state.page = 0;
-    searchMods();
+    refreshModsView();
   }
 }
 
@@ -1901,12 +2370,14 @@ function bindEvents() {
   const visualsCard = document.querySelector('.profile-visuals');
   if (visualsCard) visualsCard.onclick = selectVisuals;
   $('create-build').onclick = () => openBuildModal('create');
+  $('clone-build').onclick = () => openBuildModal('clone');
   $('rename-build').onclick = () => openBuildModal('rename');
   $('delete-build').onclick = openDeleteConfirm;
   $('build-cancel').onclick = () => closeBuildModal();
   $('build-dismiss').onclick = () => closeBuildModal();
   $('build-form').onsubmit = submitBuildForm;
   $('build-name').oninput = () => { $('build-error').hidden = true; };
+  $('build-copy').onchange = () => { $('build-error').hidden = true; };
   $('build-version').onchange = () => {
     if (state.buildForm.submitting) return;
     loadBuildLoaders($('build-version').value);
@@ -1920,7 +2391,7 @@ function bindEvents() {
   });
   $('build-modal').onclick = event => { if (event.target === $('build-modal')) closeBuildModal(); };
   $('confirm-cancel').onclick = () => closeConfirm();
-  $('confirm-ok').onclick = confirmDeleteBuild;
+  $('confirm-ok').onclick = confirmAction;
   $('confirm-modal').onclick = event => { if (event.target === $('confirm-modal')) closeConfirm(); };
   $('launch').onclick = launchGame;
   $('play-folder').onclick = () => openFolder('instance');
@@ -1954,13 +2425,27 @@ function bindEvents() {
       state.kind = btn.dataset.kind;
       state.page = 0;
       syncModKind();
-      searchMods();
+      refreshModsView();
     };
   });
+  $('installed-toggle').onclick = () => {
+    state.installedMode = !state.installedMode;
+    state.page = 0;
+    if (state.installedMode) {
+      const inst = state.installed;
+      inst.items = [];
+      inst.status = '';
+      inst.error = '';
+    }
+    syncModKind();
+    refreshModsView();
+  };
+  $('check-updates').onclick = checkModUpdates;
+  $('update-all').onclick = updateAllInstalled;
   $('search').onsubmit = event => {
     event.preventDefault();
     state.page = 0;
-    searchMods();
+    refreshModsView();
   };
   $('previous').onclick = () => { if (state.page > 0) { state.page--; searchMods(); } };
   $('next').onclick = () => { state.page++; searchMods(); };

@@ -29,19 +29,21 @@ public final class HitSoundPlayer {
     private static final int MAX_CACHE = 32 * 1024 * 1024;
     private final Path folder;
     private final List<String> presets;
+    private final String presetResource;
     private final ThreadPoolExecutor loader = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS,
             new ArrayBlockingQueue<>(4), task -> daemon("Some Visuals sound loader", task), new ThreadPoolExecutor.DiscardPolicy());
     private final ThreadPoolExecutor voices = new ThreadPoolExecutor(0, 8, 10, TimeUnit.SECONDS,
             new SynchronousQueue<>(), task -> daemon("Some Visuals sound voice", task), new ThreadPoolExecutor.DiscardPolicy());
     private volatile Bank bank;
 
-    public HitSoundPlayer() { this("hitsounds", PRESETS); }
+    public HitSoundPlayer() { this("hitsounds", PRESETS, "hitsound"); }
 
-    public HitSoundPlayer(String folder) { this(folder, List.of()); }
+    public HitSoundPlayer(String folder) { this(folder, List.of(), null); }
 
-    private HitSoundPlayer(String folder, List<String> presets) {
+    private HitSoundPlayer(String folder, List<String> presets, String presetResource) {
         this.folder = FabricLoader.getInstance().getConfigDir().resolve("somevisuals").resolve(folder);
         this.presets = presets;
+        this.presetResource = presetResource;
         bank = new Bank(presets, Map.of());
     }
 
@@ -50,15 +52,19 @@ public final class HitSoundPlayer {
 
     public List<String> sounds() { return bank.names; }
 
+    public boolean has(String name) { return bank.samples.containsKey(name); }
+
     public void refresh(Runnable onReady) {
         loader.execute(() -> {
             var samples = new LinkedHashMap<String, Sample>();
-            for (String preset : presets) {
-                String path = "/assets/somevisuals/sounds/hitsound/" + preset.toLowerCase(Locale.ROOT) + ".wav";
-                try (InputStream stream = HitSoundPlayer.class.getResourceAsStream(path)) {
-                    if (stream != null) samples.put(preset, decode(stream));
-                } catch (Exception e) {
-                    SomeVisualsClient.LOGGER.warn("Cannot load HitSound preset {}", preset, e);
+            if (presetResource != null) {
+                for (String preset : presets) {
+                    String path = "/assets/somevisuals/sounds/" + presetResource + "/" + preset.toLowerCase(Locale.ROOT) + ".wav";
+                    try (InputStream stream = HitSoundPlayer.class.getResourceAsStream(path)) {
+                        if (stream != null) samples.put(preset, decode(stream));
+                    } catch (Exception e) {
+                        SomeVisualsClient.LOGGER.warn("Cannot load sound preset {}", preset, e);
+                    }
                 }
             }
             try {
@@ -70,18 +76,18 @@ public final class HitSoundPlayer {
                         try (InputStream stream = Files.newInputStream(path)) {
                             Sample sample = decode(stream);
                             if (cached + sample.pcm.length > MAX_CACHE) {
-                                SomeVisualsClient.LOGGER.warn("HitSound cache is full; skipping remaining WAV files");
+                                SomeVisualsClient.LOGGER.warn("Sound cache is full; skipping remaining WAV files");
                                 break;
                             }
                             samples.put(path.getFileName().toString(), sample);
                             cached += sample.pcm.length;
                         } catch (Exception e) {
-                            SomeVisualsClient.LOGGER.warn("Cannot load HitSound file {}: {}", path.getFileName(), e.toString());
+                            SomeVisualsClient.LOGGER.warn("Cannot load sound file {}: {}", path.getFileName(), e.toString());
                         }
                     }
                 }
             } catch (IOException e) {
-                SomeVisualsClient.LOGGER.warn("Cannot read HitSound folder", e);
+                SomeVisualsClient.LOGGER.warn("Cannot read sound folder", e);
             }
             var names = new java.util.ArrayList<>(presets);
             for (String name : samples.keySet()) if (!presets.contains(name)) names.add(name);
@@ -120,7 +126,7 @@ public final class HitSoundPlayer {
                 line.write(pitched, 0, pitched.length);
                 line.drain();
             } catch (Exception e) {
-                SomeVisualsClient.LOGGER.debug("Cannot play HitSound {}", name, e);
+                SomeVisualsClient.LOGGER.debug("Cannot play custom sound {}", name, e);
             }
         });
         return true;

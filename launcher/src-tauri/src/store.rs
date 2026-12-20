@@ -495,6 +495,76 @@ pub fn create_build(raw_name: &str, version: &str, loader: &str) -> Result<()> {
     })
 }
 
+fn copy_build_files(src: &Path, dest: &Path) -> Result<()> {
+    fs::create_dir_all(dest).map_err(error)?;
+    for entry in fs::read_dir(src).map_err(error)? {
+        let entry = entry.map_err(error)?;
+        let name = entry.file_name();
+        // Caches and logs are recreated on launch and are not part of the build's setup.
+        if matches!(name.to_string_lossy().as_ref(), "logs" | "crash-reports" | ".fabric") {
+            continue;
+        }
+        let kind = entry.file_type().map_err(error)?;
+        if kind.is_symlink() {
+            continue;
+        }
+        let from = entry.path();
+        let to = dest.join(&name);
+        if kind.is_dir() {
+            copy_build_files(&from, &to)?;
+        } else if kind.is_file() {
+            fs::copy(&from, &to).map_err(|e| format!("Не удалось скопировать {}: {e}", from.display()))?;
+        }
+    }
+    Ok(())
+}
+
+pub fn clone_build(id: &str, raw_name: &str, copy: bool) -> Result<()> {
+    let name = sanitize_build_name(raw_name)?;
+    if id == "some-visuals" || !safe_id(id) {
+        return Err("Сборка не найдена".into());
+    }
+    update_config(|cfg| {
+        let source = cfg
+            .builds
+            .iter()
+            .find(|b| b.id == id)
+            .cloned()
+            .ok_or_else(|| "Сборка не найдена".to_string())?;
+        ensure_unique_build_name(cfg, &name, None)?;
+        let new_id = new_build_id(cfg);
+        let root = instances()?;
+        let src_dir = root.join(&source.id);
+        let dst_dir = root.join(&new_id);
+        if dst_dir.exists() {
+            return Err("Не удалось создать папку копии".into());
+        }
+        let result = (|| -> Result<()> {
+            fs::create_dir_all(&dst_dir).map_err(error)?;
+            if copy && src_dir.exists() {
+                copy_build_files(&src_dir, &dst_dir)?;
+            }
+            Ok(())
+        })();
+        if let Err(err) = result {
+            let _ = fs::remove_dir_all(&dst_dir);
+            return Err(err);
+        }
+        cfg.builds.push(Build {
+            id: new_id.clone(),
+            name,
+            version: source.version.clone(),
+            loader: source.loader.clone(),
+            created_at: now_secs(),
+        });
+        cfg.settings.profile = "vanilla".into();
+        cfg.settings.build = new_id;
+        cfg.settings.version = source.version;
+        cfg.settings.loader = source.loader;
+        Ok(())
+    })
+}
+
 pub fn rename_build(id: &str, raw_name: &str) -> Result<()> {
     let name = sanitize_build_name(raw_name)?;
     update_config(|cfg| {

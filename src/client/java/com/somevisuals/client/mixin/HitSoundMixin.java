@@ -14,6 +14,8 @@ abstract class HitSoundMixin {
     @Inject(method = "play(Lnet/minecraft/client/sound/SoundInstance;)Lnet/minecraft/client/sound/SoundSystem$PlayResult;",
             at = @At("HEAD"), cancellable = true)
     private void somevisuals$replaceAttackSound(SoundInstance sound, CallbackInfoReturnable<SoundSystem.PlayResult> ci) {
-        if (ModuleManager.HIT_SOUND.muteVanillaAttack(sound)) ci.setReturnValue(SoundSystem.PlayResult.NOT_STARTED);
+        if (ModuleManager.HIT_SOUND.muteVanillaAttack(sound) || ModuleManager.TOTEM_SOUND.muteVanillaTotem(sound)) {
+            ci.setReturnValue(SoundSystem.PlayResult.NOT_STARTED);
+        }
     }
 }

@@ -66,7 +66,7 @@
         <svg class="icon"><use href="#i-download"/></svg>
         <span id="update-chip-text">Обновить лаунчер</span>
       </button>
-      <p class="version-tag" id="version-tag">v1.5.0 · 4 загрузчика</p>
+      <p class="version-tag" id="version-tag">v1.6.0 · 4 загрузчика</p>
     </div>
   </aside>
 
@@ -121,6 +121,7 @@
             <div class="panel-head">
               <h2 class="panel-title">Запуск</h2>
               <div class="build-manage" id="build-manage" hidden>
+                <button id="clone-build" class="btn ghost small" type="button"><svg class="icon"><use href="#i-copy"/></svg>Клонировать</button>
                 <button id="rename-build" class="btn ghost small" type="button"><svg class="icon"><use href="#i-config"/></svg>Переименовать</button>
                 <button id="delete-build" class="btn ghost small danger" type="button"><svg class="icon"><use href="#i-trash"/></svg>Удалить</button>
               </div>
@@ -318,12 +319,24 @@
             <button type="button" data-kind="resourcepack" role="tab" aria-selected="false">Ресурспаки</button>
             <button type="button" data-kind="shader" role="tab" aria-selected="false">Шейдеры</button>
           </div>
+          <button id="installed-toggle" class="filter-toggle" type="button" aria-pressed="false">
+            <svg class="icon"><use href="#i-box"/></svg>
+            <span>Установленные</span>
+          </button>
           <form id="search" class="search-box">
             <svg class="icon"><use href="#i-search"/></svg>
             <input id="query" type="search" maxlength="100" placeholder="Поиск в Modrinth" autocomplete="off">
             <button class="btn" type="submit">Найти</button>
           </form>
           <span class="target-note">Сборка: <span id="mod-target-text">Some Visuals · 1.21.11</span></span>
+        </div>
+
+        <div id="installed-bar" class="installed-bar" hidden>
+          <div class="installed-bar-actions">
+            <button id="check-updates" class="btn small" type="button"><svg class="icon"><use href="#i-refresh"/></svg>Проверить обновления</button>
+            <button id="update-all" class="btn small" type="button"><svg class="icon"><use href="#i-download"/></svg>Обновить всё</button>
+          </div>
+          <span id="installed-status" class="installed-status" aria-live="polite"></span>
         </div>
 
         <p id="mod-note" class="note" hidden></p>
@@ -516,6 +529,16 @@
           </div>
           <p class="hint loader-hint" id="build-loader-hint"></p>
         </div>
+      </div>
+      <div id="build-clone-fields" hidden>
+        <label class="check-row" for="build-copy">
+          <input id="build-copy" type="checkbox" checked>
+          <span class="check-box" aria-hidden="true"><svg class="icon"><use href="#i-check"/></svg></span>
+          <span class="check-text">
+            <strong>Скопировать моды и настройки</strong>
+            <small>Моды, ресурспаки, шейдеры, сохранения и конфиги. Без галочки получится пустая сборка с той же версией и загрузчиком.</small>
+          </span>
+        </label>
       </div>
       <p id="build-error" class="error-text" hidden></p>
       <div class="modal-actions">

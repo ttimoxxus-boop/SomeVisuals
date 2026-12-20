@@ -9,7 +9,9 @@ import com.somevisuals.client.module.visual.GlowModule;
 import com.somevisuals.client.module.visual.HandAnimationsModule;
 import com.somevisuals.client.module.visual.Visuals;
 import com.somevisuals.client.module.visual.HitSoundModule;
+import com.somevisuals.client.module.visual.KillSoundModule;
 import com.somevisuals.client.module.visual.ParticleEffectModule;
+import com.somevisuals.client.module.visual.TotemSoundModule;
 import com.somevisuals.client.module.setting.ColorSetting;
 import com.somevisuals.client.module.setting.BooleanSetting;
 import com.somevisuals.client.module.setting.NumberSetting;
@@ -61,6 +63,8 @@ public final class ModuleManager {
     public static final ParticleEffectModule KILL_EFFECT = register(new ParticleEffectModule("Kill Effect", "Локальный эффект смерти игрока или моба",
             "Lightning", "Frost", "Soul", "Vortex", "Shatter"));
     public static final ParticleEffectModule TOTEM_EFFECT = register(new ParticleEffectModule("Totem Effect", "Заменяет частицы и всплывающий предмет", "Искры", "Души", "Портал", "Чары", "Звёзды"));
+    public static final TotemSoundModule TOTEM_SOUND = register(new TotemSoundModule());
+    public static final KillSoundModule KILL_SOUND = register(new KillSoundModule());
     public static final GlowModule TRAILS = register(new GlowModule("Trails", "Светящийся шлейф за своим персонажем"));
     public static final ColorSetting ARMOR_START = new ColorSetting("Начало градиента", 0xFF8C9EFF);
     public static final ColorSetting ARMOR_END = new ColorSetting("Конец градиента", 0xFFB69CFF);

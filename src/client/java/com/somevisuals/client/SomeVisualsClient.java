@@ -38,11 +38,15 @@ public class SomeVisualsClient implements ClientModInitializer {
         HudManager.register();
         Config.load();
         ModuleManager.HIT_SOUND.refresh();
+        ModuleManager.TOTEM_SOUND.refresh();
+        ModuleManager.KILL_SOUND.refresh();
         WorldEffects.register();
         com.somevisuals.client.utility.ChatTools.register();
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
             Config.save();
             ModuleManager.HIT_SOUND.closeAudio();
+            ModuleManager.TOTEM_SOUND.closeAudio();
+            ModuleManager.KILL_SOUND.closeAudio();
             com.somevisuals.client.render.MotionBlurEffect.close();
             com.somevisuals.client.render.ClientLogo.close();
         });

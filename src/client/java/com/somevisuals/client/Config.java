@@ -268,7 +268,8 @@ public final class Config {
                             case "Раскол", "Магма" -> "Shatter";
                             default -> value;
                         };
-                        if (m == ModuleManager.HIT_SOUND.sound || m.getModes().contains(value)) m.set(value);
+                        if (m == ModuleManager.HIT_SOUND.sound || m == ModuleManager.TOTEM_SOUND.sound
+                                || m == ModuleManager.KILL_SOUND.sound || m.getModes().contains(value)) m.set(value);
                     }
                     case BindSetting k -> k.set(e.getAsInt());
                     case ColorSetting color -> color.set(e.getAsInt());

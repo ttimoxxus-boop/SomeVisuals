@@ -301,6 +301,83 @@ async fn install(
 }
 
 #[tauri::command]
+async fn installed(
+    visuals: bool,
+    build: String,
+    loader: String,
+    version: String,
+    kind: String,
+) -> Result<Value, String> {
+    run(move || library::installed(visuals, &build, &loader, &version, &kind)).await
+}
+
+#[tauri::command]
+async fn check_mod_updates(
+    visuals: bool,
+    build: String,
+    loader: String,
+    version: String,
+    kind: String,
+) -> Result<Value, String> {
+    run(move || library::check_updates(visuals, &build, &loader, &version, &kind)).await
+}
+
+#[tauri::command]
+async fn set_installed_enabled(
+    filename: String,
+    kind: String,
+    enabled: bool,
+    visuals: bool,
+    build: String,
+    loader: String,
+    version: String,
+) -> Result<Value, String> {
+    run(move || {
+        library::set_installed_enabled(&filename, &kind, enabled, visuals, &build, &loader, &version)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn delete_installed(
+    filename: String,
+    project: String,
+    kind: String,
+    visuals: bool,
+    build: String,
+    loader: String,
+    version: String,
+) -> Result<Value, String> {
+    run(move || {
+        library::delete_installed(&filename, &project, &kind, visuals, &build, &loader, &version)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn update_installed(
+    project: String,
+    kind: String,
+    visuals: bool,
+    build: String,
+    loader: String,
+    version: String,
+) -> Result<Value, String> {
+    run(move || library::update_installed(&project, &kind, visuals, &build, &loader, &version)).await
+}
+
+#[tauri::command]
+async fn update_all_installed(
+    visuals: bool,
+    build: String,
+    loader: String,
+    version: String,
+    kind: String,
+) -> Result<Value, String> {
+    run(move || library::update_all_installed(visuals, &build, &loader, &version, &kind)).await
+}
+
+#[tauri::command]
 async fn loaders(version: String) -> Result<Value, String> {
     run(move || launch::loader_versions(&version)).await
 }
@@ -400,6 +477,15 @@ async fn save_settings(
 async fn create_build(name: String, version: String, loader: String) -> Result<Value, String> {
     run(move || {
         store::create_build(&name, &version, &loader)?;
+        Ok(auth::state_view())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn clone_build(id: String, name: String, copy: bool) -> Result<Value, String> {
+    run(move || {
+        store::clone_build(&id, &name, copy)?;
         Ok(auth::state_view())
     })
     .await
@@ -539,6 +625,12 @@ fn main() {
             releases,
             catalog,
             install,
+            installed,
+            check_mod_updates,
+            set_installed_enabled,
+            delete_installed,
+            update_installed,
+            update_all_installed,
             loaders,
             ms_start,
             ms_poll,
@@ -547,6 +639,7 @@ fn main() {
             remove_account,
             save_settings,
             create_build,
+            clone_build,
             rename_build,
             delete_build,
             select_build,

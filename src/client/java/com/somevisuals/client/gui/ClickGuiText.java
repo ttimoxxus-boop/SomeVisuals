@@ -52,6 +52,8 @@ final class ClickGuiText {
             case "Low HP" -> "Края при низком HP";
             case "Kill Effect" -> "Эффект смерти";
             case "Totem Effect" -> "Эффект тотема";
+            case "Totem Sound" -> "Звук тотема";
+            case "Kill Sound" -> "Звук убийства";
             case "Trails" -> "Шлейф персонажа";
             case "Armor Color" -> "Цвет брони";
             case "Shift Tab" -> "Сортировка игроков";

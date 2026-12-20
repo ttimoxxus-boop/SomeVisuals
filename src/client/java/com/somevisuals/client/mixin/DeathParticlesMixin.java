@@ -1,5 +1,6 @@
 package com.somevisuals.client.mixin;
 
+import com.somevisuals.client.module.ModuleManager;
 import com.somevisuals.client.render.PlayerKillEffects;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.client.world.ClientWorld;
@@ -15,6 +16,7 @@ abstract class DeathParticlesMixin {
         var entity = (LivingEntity) (Object) this;
         if (entity.deathTime == 0 && entity.getEntityWorld() instanceof ClientWorld) {
             PlayerKillEffects.spawn(entity);
+            ModuleManager.KILL_SOUND.onDeath(entity);
         }
     }
 
