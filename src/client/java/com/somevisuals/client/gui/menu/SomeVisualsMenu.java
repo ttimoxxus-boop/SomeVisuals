@@ -61,7 +61,7 @@ public final class SomeVisualsMenu extends Screen {
     @Override public void render(DrawContext ctx, int mx, int my, float delta) {
         Render2D.setPixelScale(client.getWindow().getScaleFactor());
         Render2D.setAlpha(1f);
-        MenuBackdrop.draw(ctx, client, width, height, openedAt);
+        AnsiBlackHole.draw(ctx, width, height, mx, my, openedAt);
         Render2D.setAlpha(0.35f + 0.65f * Anim.easeOutCubic(entrance.get()));
         try {
             float center = width / 2f;

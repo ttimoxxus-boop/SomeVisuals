@@ -143,6 +143,28 @@ public final class Render2D {
                 quads, count, color, scissor, bounds));
     }
 
+    public static void texturedQuadsColored(DrawContext ctx, TextureSetup setup, float[] quads, int[] colors, int count) {
+        if (count == 0) return;
+
+        float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE, maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
+        for (int i = 0; i < count; i++) {
+            int o = i * 8;
+            minX = Math.min(minX, quads[o]);
+            minY = Math.min(minY, quads[o + 1]);
+            maxX = Math.max(maxX, quads[o + 2]);
+            maxY = Math.max(maxY, quads[o + 3]);
+            colors[i] = applyAlpha(colors[i]);
+        }
+
+        Matrix3x2f pose = new Matrix3x2f(ctx.getMatrices());
+        ScreenRect scissor = ctx.scissorStack.peekLast();
+        ScreenRect bounds = bounds(pose, minX, minY, maxX, maxY, scissor);
+        if (bounds == null) return;
+
+        ctx.state.addSimpleElement(new ColoredTexturedRenderState(RenderPipelines.GUI_TEXTURED, setup, pose,
+                quads, colors, count, scissor, bounds));
+    }
+
     public static void pushScissor(DrawContext ctx, float x, float y, float w, float h) {
         ctx.enableScissor((int) Math.floor(x), (int) Math.floor(y), (int) Math.ceil(x + w), (int) Math.ceil(y + h));
     }

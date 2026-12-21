@@ -5,6 +5,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.somevisuals.client.module.ModuleManager;
 import com.somevisuals.client.module.visual.HandAnimationsModule.Preset;
+import com.somevisuals.client.util.Anim;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.client.render.command.OrderedRenderCommandQueue;
 import net.minecraft.client.render.item.HeldItemRenderer;
@@ -171,6 +172,69 @@ abstract class HeldItemMixin {
                 matrices.translate(0, -.14f, 0);
                 matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-360f * spin));
                 matrices.translate(0, .14f, 0);
+            }
+            case Flick -> {
+                float anim = somevisuals$anim;
+                if (anim >= 1f) return;
+                float out = anim < .28f ? Anim.easeOutCubic(anim / .28f)
+                        : 1f - (float) Math.pow((anim - .28f) / .72f, 2);
+                float k = Math.clamp(out, 0f, 1f);
+                matrices.translate(.06f * side * k, .04f * k, -.24f * k);
+                matrices.translate(0, -.18f, 0);
+                matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-58f * side * k));
+                matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(38f * side * k));
+                matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-18f * k));
+                matrices.translate(0, .18f, 0);
+            }
+            case Slash -> {
+                float anim = somevisuals$anim;
+                if (anim >= 1f) return;
+                float k = (float) Math.sin(anim * Math.PI);
+                float sweep = 1f - anim;
+                matrices.translate((.20f * sweep - .04f) * side, (.14f - .10f * anim) * k, -.20f * k);
+                matrices.translate(0, -.18f, 0);
+                matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees((70f - 120f * anim) * side * k));
+                matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-30f * k));
+                matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(26f * side * k));
+                matrices.translate(0, .18f, 0);
+            }
+            case Stab -> {
+                float anim = somevisuals$anim;
+                if (anim >= 1f) return;
+                float k = anim < .22f ? Anim.easeOutCubic(anim / .22f)
+                        : anim < .45f ? 1f : 1f - Anim.easeOutCubic((anim - .45f) / .55f);
+                k = Math.clamp(k, 0f, 1f);
+                matrices.translate(.10f * side * k, .02f * k, -.34f * k);
+                matrices.translate(0, -.16f, 0);
+                matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-16f * k));
+                matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(14f * side * k));
+                matrices.translate(0, .16f, 0);
+            }
+            case Slam -> {
+                float anim = somevisuals$anim;
+                if (anim >= 1f) return;
+                float up = anim < .32f ? Anim.easeOutCubic(anim / .32f)
+                        : 1f - (float) Math.pow((anim - .32f) / .68f, 2);
+                float down = anim < .32f ? 0f : (float) Math.sin(Math.min(1f, (anim - .32f) / .45f) * Math.PI);
+                up = Math.clamp(up, 0f, 1f);
+                down = Math.clamp(down, 0f, 1f);
+                matrices.translate(0, .16f * up - .18f * down, -.10f * up - .22f * down);
+                matrices.translate(0, -.18f, 0);
+                matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(55f * up - 95f * down));
+                matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(-12f * side * down));
+                matrices.translate(0, .18f, 0);
+            }
+            case Twirl -> {
+                float anim = somevisuals$anim;
+                if (anim >= 1f) return;
+                float lift = (float) Math.sin(anim * Math.PI);
+                float spin = 1f - (float) Math.pow(1f - anim, 3);
+                matrices.translate(.14f * lift * side, .09f * lift, -.14f * lift);
+                matrices.translate(0, -.16f, 0);
+                matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-360f * spin * side));
+                matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(32f * lift * side));
+                matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(18f * lift));
+                matrices.translate(0, .16f, 0);
             }
         }
     }

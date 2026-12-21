@@ -39,13 +39,15 @@ public final class AtmosphereSky {
         long now = System.nanoTime();
         phase = (phase + Math.min(.05, (now - previousFrame) / 1e9) * ModuleManager.ATMOSPHERE.skySpeed.get() * .22) % Math.TAU;
         previousFrame = now;
-        int mode = ModuleManager.ATMOSPHERE.skyStyle.getModes().indexOf(ModuleManager.ATMOSPHERE.skyStyle.get());
-        // Pack a looping 16-bit phase and the preset into the sky mesh's unused RGB channels.
+        int mode = Math.max(0, ModuleManager.ATMOSPHERE.skyStyle.getModes().indexOf(ModuleManager.ATMOSPHERE.skyStyle.get()));
+        if (ModuleManager.ATMOSPHERE.stars.get()) mode |= 16;
+        if (ModuleManager.ATMOSPHERE.meteors.get()) mode |= 32;
+        // Pack a looping 16-bit phase and the preset + celestial flags into the sky mesh's unused RGB channels.
         int time = (int) (phase / Math.TAU * 65536);
         var mesh = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
         for (int[] face : FACES) for (int i : face) {
             mesh.vertex((i & 1) == 0 ? -90 : 90, (i & 2) == 0 ? -90 : 90, (i & 4) == 0 ? -90 : 90)
-                    .color(time >> 8, time & 255, Math.max(0, mode), Math.round(fade * 255));
+                    .color(time >> 8, time & 255, mode, Math.round(fade * 255));
         }
         SKY.draw(mesh.end());
     }

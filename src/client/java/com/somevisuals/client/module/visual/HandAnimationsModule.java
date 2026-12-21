@@ -7,10 +7,11 @@ import com.somevisuals.client.module.setting.ModeSetting;
 import com.somevisuals.client.module.setting.BooleanSetting;
 
 public final class HandAnimationsModule extends Module {
-    public enum Preset { Swipe, Tap, Spin }
+    public enum Preset { Swipe, Tap, Spin, Flick, Slash, Stab, Slam, Twirl }
 
     public final ModeSetting mode = add(new ModeSetting("Стиль", Preset.Swipe.name(), Preset.Tap.name(),
-            Preset.Spin.name()));
+            Preset.Spin.name(), Preset.Flick.name(), Preset.Slash.name(), Preset.Stab.name(),
+            Preset.Slam.name(), Preset.Twirl.name()));
     public final NumberSetting swingDuration = add(new NumberSetting("Длительность взмаха, с", .30f, .16f, .45f, .01f));
     public final BooleanSetting onlySword = add(new BooleanSetting("Только мечи", false));
     public final BooleanSetting animate = add(new BooleanSetting("Анимация рук", true));

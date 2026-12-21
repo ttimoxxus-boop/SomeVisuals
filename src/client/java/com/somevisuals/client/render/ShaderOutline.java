@@ -11,7 +11,7 @@ import net.minecraft.client.render.VertexFormats;
 import net.minecraft.util.Identifier;
 
 final class ShaderOutline {
-    private static final java.util.List<RenderLayer> LAYERS = java.util.stream.IntStream.range(0, 4)
+    private static final java.util.List<RenderLayer> LAYERS = java.util.stream.IntStream.range(0, 8)
             .mapToObj(ShaderOutline::create).toList();
 
     private static RenderLayer create(int preset) {

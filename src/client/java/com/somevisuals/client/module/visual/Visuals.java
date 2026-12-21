@@ -105,12 +105,15 @@ public final class Visuals {
     }
 
     public static final class Atmosphere extends Effect {
-        public final ModeSetting skyStyle = add(new ModeSetting("Небо", "Туманность", "Сияние", "Галактика", "Закат", "Лава"));
+        public final ModeSetting skyStyle = add(new ModeSetting("Небо", "Туманность", "Сияние", "Галактика", "Закат", "Лава",
+                "Северное сияние", "Океан", "Затмение"));
         public final NumberSetting skySpeed = slider("Скорость неба", 1, .2f, 2, .1f);
         public final BooleanSetting fog = flag("Убрать туман", true);
         public final NumberSetting fogDistance = slider("Дальность тумана, %", 100, 10, 300, 5);
         public final ColorSetting worldTint = add(new ColorSetting("Оттенок мира", 0x608EA8FF));
         public final BooleanSetting sun = flag("Скрыть солнце", true);
+        public final BooleanSetting stars = flag("Звёзды", true);
+        public final BooleanSetting meteors = flag("Падающие звёзды", true);
         public Atmosphere() {
             super("Atmosphere", "Космическое небо, оттенок мира и дальность тумана");
             fogDistance.visibleIf(() -> !fog.get());
@@ -137,7 +140,8 @@ public final class Visuals {
     public static final class Chams extends Effect {
         public final ModeSetting style;
         public final BooleanSetting heldItems = new BooleanSetting("Предметы в руках", true);
-        public final ModeSetting shader = add(new ModeSetting("Шейдер", "Волны", "Сетка", "Плазма", "Перелив"));
+        public final ModeSetting shader = add(new ModeSetting("Шейдер", "Волны", "Сетка", "Плазма", "Перелив",
+                "Неон", "Кристалл", "Поток", "Радуга"));
         public final ColorSetting start = add(new ColorSetting("Основной цвет", 0xFFE36AFF));
         public final ColorSetting end = add(new ColorSetting("Второй цвет", 0xFF7746F5));
         public Chams(String title, String description) {
@@ -214,7 +218,8 @@ public final class Visuals {
     }
 
     public static final class BlockHighlight extends Effect {
-        public final ModeSetting shader = add(new ModeSetting("Шейдер", "Волны", "Сетка", "Плазма", "Перелив"));
+        public final ModeSetting shader = add(new ModeSetting("Шейдер", "Волны", "Сетка", "Плазма", "Перелив",
+                "Неон", "Кристалл", "Поток", "Радуга"));
         public final ModeSetting mode = add(new ModeSetting("Стиль", "Outline", "Fill", "Both", "Shader"));
         public final ColorSetting tint = color(0xD58AC9FF);
         public final NumberSetting width = slider("Толщина", 1.5f, .5f, 4, .25f);
