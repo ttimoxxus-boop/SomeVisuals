@@ -5,6 +5,7 @@ import com.somevisuals.client.render.ClientLogo;
 import com.somevisuals.client.render.Render2D;
 import com.somevisuals.client.render.font.Fonts;
 import com.somevisuals.client.util.Anim;
+import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.TitleScreen;
@@ -58,10 +59,24 @@ public final class SomeVisualsMenu extends Screen {
     @Override public boolean shouldCloseOnEsc() { return false; }
     @Override public void renderBackground(DrawContext ctx, int mx, int my, float delta) {}
 
+    @Override public boolean mouseClicked(Click click, boolean doubled) {
+        if (click.button() == 0) {
+            boolean overControl = false;
+            for (var child : children()) {
+                if (child.isMouseOver(click.x(), click.y())) {
+                    overControl = true;
+                    break;
+                }
+            }
+            if (!overControl && AnsiNightSky.click(click.x(), click.y())) return true;
+        }
+        return super.mouseClicked(click, doubled);
+    }
+
     @Override public void render(DrawContext ctx, int mx, int my, float delta) {
         Render2D.setPixelScale(client.getWindow().getScaleFactor());
         Render2D.setAlpha(1f);
-        AnsiBlackHole.draw(ctx, width, height, mx, my, openedAt);
+        AnsiNightSky.draw(ctx, width, height, mx, my, openedAt);
         Render2D.setAlpha(0.35f + 0.65f * Anim.easeOutCubic(entrance.get()));
         try {
             float center = width / 2f;
@@ -74,6 +89,9 @@ public final class SomeVisualsMenu extends Screen {
             centered(ctx, Text.translatable("menu.somevisuals.subtitle").getString(), firstRow - 10, 6.8f, 0xFFE0E9F4);
             String version = "MINECRAFT JAVA EDITION  /  1.21.11";
             Fonts.REGULAR.drawCentered(ctx, version, MARGIN + 8, height - MARGIN - 8, 5.5f, 0xFFA8BDCE);
+            String hint = "нажми на падающую звезду";
+            Fonts.REGULAR.drawCentered(ctx, hint, width - MARGIN - 8 - Fonts.REGULAR.width(hint, 5.5f),
+                    height - MARGIN - 8, 5.5f, 0xFF70849A);
             super.render(ctx, mx, my, delta);
         } finally {
             Render2D.setAlpha(1f);
