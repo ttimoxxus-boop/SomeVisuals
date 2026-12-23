@@ -1,17 +1,12 @@
 package com.somevisuals.client.render;
 
 import com.mojang.blaze3d.pipeline.BlendFunction;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
-import com.mojang.blaze3d.platform.DepthTestFunction;
-import com.mojang.blaze3d.platform.DestFactor;
-import com.mojang.blaze3d.platform.SourceFactor;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.somevisuals.client.module.ModuleManager;
+import com.somevisuals.client.util.Anim;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
-import net.minecraft.client.gl.UniformType;
 import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.render.RenderSetup;
 import net.minecraft.client.render.Tessellator;
 import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.render.VertexFormats;
@@ -27,7 +22,6 @@ import net.minecraft.util.ActionResult;
 import org.joml.Vector3f;
 import com.somevisuals.client.util.Colors;
 import com.somevisuals.client.utility.FriendManager;
-import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Vec3d;
 import org.joml.Matrix4f;
 
@@ -37,7 +31,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 public final class WorldEffects {
-    private static final RenderLayer GLOW = layer("world_glow", new BlendFunction(SourceFactor.SRC_ALPHA, DestFactor.ONE));
+    private static final Vec3d GROUND_X = new Vec3d(1, 0, 0), GROUND_Z = new Vec3d(0, 0, 1);
+    private static final RenderLayer GLOW = layer("world_glow", Render3D.ADDITIVE);
     private static final RenderLayer DECOR = layer("world_decor", BlendFunction.TRANSLUCENT);
 
     static RenderLayer layer(String name, BlendFunction blend) {
@@ -45,14 +40,7 @@ public final class WorldEffects {
     }
 
     static RenderLayer layer(String name, BlendFunction blend, VertexFormat.DrawMode mode) {
-        return RenderLayer.of("somevisuals_" + name, RenderSetup.builder(
-            RenderPipeline.builder().withLocation(Identifier.of("somevisuals", name))
-                    .withVertexShader("core/position_color").withFragmentShader("core/position_color")
-                    .withUniform("DynamicTransforms", UniformType.UNIFORM_BUFFER)
-                    .withUniform("Projection", UniformType.UNIFORM_BUFFER)
-                    .withBlend(blend).withCull(false).withDepthWrite(false)
-                    .withDepthTestFunction(DepthTestFunction.LEQUAL_DEPTH_TEST)
-                    .withVertexFormat(VertexFormats.POSITION_COLOR, mode).build()).build());
+        return Render3D.colorLayer(name, blend, mode);
     }
     private static final Map<Entity, Deque<Point>> trails = new HashMap<>();
     private static final Deque<Point> playerTrail = new ArrayDeque<>();
@@ -65,7 +53,6 @@ public final class WorldEffects {
 
     public static void register() {
         WorldRenderEvents.END_MAIN.register(WorldEffects::draw);
-        WorldRenderEvents.END_MAIN.register(TargetEspRenderer::draw);
         WorldRenderEvents.END_MAIN.register(CombatVisuals::draw);
         WorldRenderEvents.END_MAIN.register(FakePlayer::draw);
         PlayerKillEffects.register();
@@ -79,7 +66,6 @@ public final class WorldEffects {
                     && !player.hasStatusEffect(net.minecraft.entity.effect.StatusEffects.BLINDNESS)
                     && player.getAttackCooldownProgress(0.5f) > 0.9f;
             if (target instanceof net.minecraft.entity.LivingEntity living && living.isAlive()) ModuleManager.HIT_SOUND.play(crit);
-            TargetEspRenderer.onAttack(client, player, target);
             if (target.isInvisible() || !player.canSee(target)) return ActionResult.PASS;
             var particles = ModuleManager.PARTICLES;
             if (particles.active() && (crit ? particles.crits : particles.hits).get()) {
@@ -95,7 +81,6 @@ public final class WorldEffects {
     }
 
     private static void tick(MinecraftClient client) {
-        TargetEspRenderer.validate(client);
         CombatVisuals.tick(client);
         Sparks.tick(client);
         var player = client.player;
@@ -148,13 +133,14 @@ public final class WorldEffects {
         float delta = client.getRenderTickCounter().getTickProgress(false);
         var trail = ModuleManager.TRAILS;
         long trailLife = lifetime(trail.duration.get());
-        if (trail.isEnabled() && !player.isInvisible() && !client.options.getPerspective().isFirstPerson()) {
+        boolean hideTrail = player.isInvisible() || (client.options.getPerspective().isFirstPerson() && !trail.firstPerson.get());
+        if (trail.isEnabled() && !hideTrail) {
             prune(playerTrail, now, trailLife);
             Vec3d position = center(player, delta);
             Point last = playerTrail.peekLast();
             if (last != null && last.position.squaredDistanceTo(position) > 36) playerTrail.clear();
             if (!client.isPaused()) sample(playerTrail, position, now, 160);
-        } else if (player.isInvisible() || client.options.getPerspective().isFirstPerson()) {
+        } else if (hideTrail) {
             playerTrail.clear();
         } else {
             prune(playerTrail, now, trailLife);
@@ -176,9 +162,6 @@ public final class WorldEffects {
 
         buffer = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
         batch = new WorldDecor(buffer, matrix, camera, batch.right(), batch.up());
-        Sparks.draw(batch, delta);
-        drawPlayerTrail(batch, now, trailLife);
-        if (bursts) DeathAndTotemEffects.draw(batch, now);
         long tracerLife = lifetime(tracers.duration.get());
         double tracerWidth = .018 * tracers.width.get() / 100;
         for (var entry : trails.entrySet()) {
@@ -196,12 +179,37 @@ public final class WorldEffects {
         }
         float ringRange = ModuleManager.JUMP_CIRCLES.range.get();
         long ringLife = lifetime(ModuleManager.JUMP_CIRCLES.duration.get());
-        for (Point ring : rings) {
+        if (ModuleManager.JUMP_CIRCLES.isEnabled()) for (Point ring : rings) {
             if (now - ring.time < ringLife && ring.position.squaredDistanceTo(camera) <= ringRange * ringRange)
-                drawRing(batch, ring, now, ringLife);
+                 drawRing(batch, ring, now, ringLife);
         }
         var mesh = buffer.endNullable();
         if (mesh != null) GLOW.draw(mesh);
+        var glow = Render3D.radialGlowLayer();
+        var soft = Tessellator.getInstance().begin(glow.getDrawMode(), glow.getVertexFormat());
+        Sparks.drawSoft(batch, soft, delta);
+        if (bursts) DeathAndTotemEffects.draw(batch, soft, now);
+        drawSoftTrail(batch, soft, now, trailLife);
+        if (ModuleManager.JUMP_CIRCLES.isEnabled()) for (Point ring : rings) {
+            if (ring.position.squaredDistanceTo(camera) > ringRange * ringRange) continue;
+            var settings = ModuleManager.JUMP_CIRCLES;
+            float age = 1 - ring.fade(now, ringLife);
+            float opacity = (1 - age) * (1 - age) * Math.min(1, age * 10);
+            double radius = settings.radius.get() * Anim.easeOutCubic(age);
+            double reach = Math.min(radius * .8, settings.thickness.get() * 2.4);
+            int color = Colors.fade(Colors.lerp(settings.start.get(), settings.end.get(), age), opacity);
+            Vec3d origin = ring.position.subtract(camera);
+            if (settings.style.is("Созвездие")) {
+                JumpPatterns.constellation(batch, soft, origin, settings.radius.get(), reach, age, settings);
+                Render3D.ring(soft, matrix, origin, radius, reach, Colors.fade(color, .36f));
+                continue;
+            }
+            Render3D.halo(soft, matrix, origin, GROUND_X, GROUND_Z, radius + reach, Colors.fade(color, .14f));
+            Render3D.ring(soft, matrix, origin, radius, reach, color);
+            if (settings.style.is("Двойная волна")) Render3D.ring(soft, matrix, origin, radius * .68, reach * .65, Colors.fade(color, .65f));
+        }
+        var softMesh = soft.endNullable();
+        if (softMesh != null) glow.draw(softMesh);
     }
 
     private static Vec3d center(Entity entity, float delta) {
@@ -219,74 +227,101 @@ public final class WorldEffects {
         while (!points.isEmpty() && now - points.peekFirst().time >= life) points.removeFirst();
     }
 
-    private static void drawPlayerTrail(WorldDecor batch, long now, long life) {
+    private static void drawSoftTrail(WorldDecor batch, VertexConsumer out, long now, long life) {
         if (playerTrail.size() < 2) return;
         var settings = ModuleManager.TRAILS;
+        double width = .32 * settings.width.get() / 100;
+        double glow = settings.glow.get() / 100.0;
+        double range = settings.range.get();
         String style = settings.trailStyle.get();
-        Vec3d camera = batch.camera();
-        var out = batch.out();
-        var matrix = batch.matrix();
-        double height = .4 * settings.width.get() / 100;
-        float rangeSquared = settings.range.get() * settings.range.get();
         int start = settings.start.get(), end = settings.end.get();
+        if (style.equals("Сплошная линия")) end = start;
+        if (style.equals("Лавандовая лента")) {
+            start = lavender(start, 0xFFD8B8FF);
+            end = lavender(end, 0xFF8970D8);
+        }
+        Point head = playerTrail.peekLast();
         Point previous = null;
         for (Point point : playerTrail) {
-            if (previous != null && point.position.squaredDistanceTo(camera) <= rangeSquared
-                    && previous.position.squaredDistanceTo(camera) <= rangeSquared) {
-                Vec3d a = previous.position.subtract(camera), b = point.position.subtract(camera);
-                int colorA = previous.color(now, life, start, end);
-                int colorB = point.color(now, life, start, end);
-                switch (style) {
-                case "Сплошная линия" -> {
-                    int first = Colors.fade(start, previous.fade(now, life));
-                    int second = Colors.fade(start, point.fade(now, life));
-                    Vec3d top = new Vec3d(0, height * 1.5, 0), bottom = top.negate();
-                    batch.vertex(a.add(top), first);
-                    batch.vertex(b.add(top), second);
-                    batch.vertex(b.add(bottom), second);
-                    batch.vertex(a.add(bottom), first);
-                }
-                case "Двойная волна" -> {
-                    double waveA = Math.sin(previous.time / 95_000_000.0) * height;
-                    double waveB = Math.sin(point.time / 95_000_000.0) * height;
-                    for (int side = -1; side <= 1; side += 2) {
-                        Vec3d from = a.add(0, side * (waveA + height * .32), 0);
-                        Vec3d to = b.add(0, side * (waveB + height * .32), 0);
-                        batch.line(from, to, height * .18, Colors.fade(colorA, .25f), Colors.fade(colorB, .25f));
-                        batch.line(from, to, height * .05, colorA, colorB);
+            if (previous != null && previous.position.squaredDistanceTo(batch.camera()) <= range * range
+                    && point.position.squaredDistanceTo(batch.camera()) <= range * range) {
+                Vec3d a = previous.position.subtract(batch.camera()), b = point.position.subtract(batch.camera());
+                Vec3d axis = b.subtract(a).normalize();
+                if (axis.lengthSquared() > 0) {
+                    Vec3d u = axis.crossProduct(Math.abs(axis.y) < .95 ? new Vec3d(0, 1, 0) : new Vec3d(1, 0, 0)).normalize();
+                    Vec3d v = axis.crossProduct(u);
+                    int ca = trailColor(previous, now, life, start, end);
+                    int cb = trailColor(point, now, life, start, end);
+                    switch (style) {
+                        case "Двойная волна" -> {
+                            for (int sign = -1; sign <= 1; sign += 2) {
+                                double ya = sign * width * (.55 + .35 * Math.sin(previous.time / 95_000_000.0));
+                                double yb = sign * width * (.55 + .35 * Math.sin(point.time / 95_000_000.0));
+                                trailBeam(batch, out, a.add(0, ya, 0), b.add(0, yb, 0), u, v, width * .62, ca, cb);
+                            }
+                        }
+                        case "Сплошная линия" -> {
+                            Vec3d vertical = new Vec3d(0, width * 1.45, 0);
+                            Render3D.trailWall(out, batch.matrix(), a, b, vertical, (float) glow, ca, cb);
+                        }
+                        case "Лента" -> Render3D.ribbon(out, batch.matrix(), a, b, v.multiply(width * 1.65), v.multiply(width * 1.65), ca, cb);
+                        case "Лавандовая лента" -> {
+                            double first = (previous.time - head.time) / 180_000_000.0;
+                            double last = (point.time - head.time) / 180_000_000.0;
+                            Vec3d ra = u.multiply(Math.sin(first)).add(v.multiply(Math.cos(first))).multiply(width * 1.14);
+                            Vec3d rb = u.multiply(Math.sin(last)).add(v.multiply(Math.cos(last))).multiply(width * 1.14);
+                            Render3D.ribbon(out, batch.matrix(), a, b, ra, rb, ca, cb);
+                            Render3D.beam(out, batch.matrix(), a.add(ra.multiply(.77)), b.add(rb.multiply(.77)), v, width * .24,
+                                    Colors.fade(ca, .66f), Colors.fade(cb, .66f));
+                        }
+                        case "Комета" -> {
+                            double from = previous.fade(now, life), to = point.fade(now, life);
+                            for (int i = 0; i < 3; i++) {
+                                double angle = i * Math.PI / 3;
+                                Vec3d cross = u.multiply(Math.cos(angle)).add(v.multiply(Math.sin(angle)));
+                                Render3D.taperedBeam(out, batch.matrix(), a, b, cross,
+                                        width * (.12 + 1.55 * from * from), width * (.12 + 1.55 * to * to),
+                                        Colors.fade(ca, .48f), Colors.fade(cb, .48f));
+                            }
+                            if (point == head) Render3D.halo(out, batch.matrix(), b, batch.right(), batch.up(), width * 1.55,
+                                    Colors.lerp(cb, cb | 0xFFFFFF, .62f));
+                        }
+                        case "Искры" -> {
+                            if (Math.floorDiv(point.time, 48_000_000L) == Math.floorDiv(previous.time, 48_000_000L)) break;
+                            double elapsed = (now - point.time) / 1e9;
+                            double spin = elapsed * 3.2 + Math.floorMod(point.time, 7_000_000_000L) / 91_000_000.0;
+                            for (int i = 0; i < 3; i++) {
+                                double angle = spin + i * Math.TAU / 3;
+                                Vec3d offset = u.multiply(Math.cos(angle)).add(v.multiply(Math.sin(angle)));
+                                Render3D.sprite(out, batch.matrix(), b.add(offset.multiply(width * (.27 + elapsed * .76))),
+                                        batch.right(), batch.up(), width * (.69 - .13 * i), angle, 4,
+                                        Colors.fade(cb, 1f - .17f * i));
+                            }
+                        }
                     }
-                }
-                case "Искры" -> {
-                    double seed = point.time * .000000047;
-                    Vec3d spark = b.add(Math.cos(seed) * height * .32, Math.sin(seed) * height * .55, Math.sin(seed * 1.7) * height * .32);
-                    batch.particle(spark, height * .18, "Светлячок", Colors.fade(colorB, .6f));
-                    batch.particle(spark, height * .085, "Ромб", Colors.lerp(colorB, colorB | 0xFFFFFF, .55f));
-                }
-                case "Призма" -> {
-                    Vec3d side = b.subtract(a).crossProduct(new Vec3d(0, 1, 0)).normalize().multiply(height * .42);
-                    Vec3d top = new Vec3d(0, height * .58, 0);
-                    prismFace(batch, a, b, top, side, colorA, colorB, .58f);
-                    prismFace(batch, a, b, side, side.multiply(-1), colorA, colorB, .22f);
-                    prismFace(batch, a, b, side.multiply(-1), top, colorA, colorB, .36f);
-                    batch.line(a.add(top), b.add(top), height * .045, colorA, colorB);
-                }
-                default -> { for (int side = -1; side <= 1; side += 2) {
-                    vertex(out, matrix, a, colorA, .65f);
-                    vertex(out, matrix, b, colorB, .65f);
-                    vertex(out, matrix, b.add(0, side * height, 0), colorB, 0);
-                    vertex(out, matrix, a.add(0, side * height, 0), colorA, 0);
-                } }
                 }
             }
             previous = point;
         }
     }
 
-    private static void prismFace(WorldDecor batch, Vec3d a, Vec3d b, Vec3d u, Vec3d v, int first, int second, float opacity) {
-        batch.vertex(a.add(u), Colors.fade(first, opacity));
-        batch.vertex(b.add(u), Colors.fade(second, opacity));
-        batch.vertex(b.add(v), Colors.fade(second, opacity));
-        batch.vertex(a.add(v), Colors.fade(first, opacity));
+    private static int lavender(int color, int tint) {
+        return (color & 0xFF000000) | (Colors.lerp(color, tint, .83f) & 0xFFFFFF);
+    }
+
+    private static int trailColor(Point point, long now, long life, int start, int end) {
+        float remaining = point.fade(now, life);
+        float tail = Math.min(1, remaining / .35f);
+        return Colors.fade(Colors.lerp(end, start, remaining), tail * tail * (3 - 2 * tail));
+    }
+
+    private static void trailBeam(WorldDecor batch, VertexConsumer out, Vec3d a, Vec3d b, Vec3d u, Vec3d v,
+                                  double width, int ca, int cb) {
+        for (int i = 0; i < 3; i++) {
+            double angle = i * Math.PI / 3;
+            Vec3d side = u.multiply(Math.cos(angle)).add(v.multiply(Math.sin(angle)));
+            Render3D.beam(out, batch.matrix(), a, b, side, width, Colors.fade(ca, .48f), Colors.fade(cb, .48f));
+        }
     }
 
     private static void drawRing(WorldDecor batch, Point point, long now, long life) {
@@ -295,29 +330,28 @@ public final class WorldEffects {
         float opacity = fade * fade * Math.min(1, (1 - fade) * 10);
         var setting = ModuleManager.JUMP_CIRCLES;
         int color = Colors.lerp(setting.end.get(), setting.start.get(), fade);
-        double radius = setting.radius.get() * (1 - fade * fade * fade);
+        double radius = setting.radius.get() * Anim.easeOutCubic(1 - fade);
         double thickness = Math.min(radius, setting.thickness.get());
         String style = setting.style.get();
-        if (style.equals("Иней") || style.equals("Руны")) {
-            for (int i = 0; i < 16; i++) {
-                double angle = i * Math.PI / 8 + (style.equals("Руны") ? (1 - fade) * 1.4 : 0);
-                Vec3d pos = center.add(Math.cos(angle) * radius, .07 + (1 - fade) * .18, Math.sin(angle) * radius);
-                batch.particle(pos, .07 + thickness * .5, style.equals("Иней") ? "Снежинка" : "Звезда", Colors.fade(color, opacity));
-            }
+        if (style.equals("Созвездие")) return;
+        if (style.equals("Соты")) {
+            JumpPatterns.drawHoneycomb(batch, center, setting.radius.get(), thickness, 1 - fade, setting);
+            return;
         }
-        for (int i = 0; i < 48; i++) {
-            if (style.equals("Руны") && i % 3 == 2) continue;
-            double a = i * Math.PI / 24, b = (i + 1) * Math.PI / 24;
-            band(batch.out(), batch.matrix(), center, a, b, radius - thickness, radius, 0, opacity * .8f, color);
-            band(batch.out(), batch.matrix(), center, a, b, radius, radius + thickness, opacity * .8f, 0, color);
-            if (style.equals("Двойная волна")) {
-                band(batch.out(), batch.matrix(), center, a, b, radius * .68 - thickness * .55, radius * .68, 0, opacity * .58f, color);
-                band(batch.out(), batch.matrix(), center, a, b, radius * .68, radius * .68 + thickness * .55, opacity * .58f, 0, color);
+        if (style.equals("Руны")) {
+            ReferenceSigils.draw(batch, center, radius, thickness, opacity, 1 - fade, true);
+            return;
+        }
+        if (style.equals("Иней")) {
+            for (int i = 0; i < 16; i++) {
+                double angle = i * Math.PI / 8;
+                Vec3d pos = center.add(Math.cos(angle) * radius, .07 + (1 - fade) * .18, Math.sin(angle) * radius);
+                batch.particle(pos, .07 + thickness * .5, "Снежинка", Colors.fade(color, opacity));
             }
         }
     }
 
-    private static void band(VertexConsumer out, Matrix4f matrix, Vec3d center, double a, double b,
+    static void band(VertexConsumer out, Matrix4f matrix, Vec3d center, double a, double b,
                              double inner, double outer, float alphaInner, float alphaOuter, int color) {
         vertex(out, matrix, center.add(Math.cos(a) * inner, 0, Math.sin(a) * inner), color, alphaInner);
         vertex(out, matrix, center.add(Math.cos(b) * inner, 0, Math.sin(b) * inner), color, alphaInner);

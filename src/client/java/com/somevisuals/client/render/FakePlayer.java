@@ -42,7 +42,6 @@ public final class FakePlayer {
         var player = client.player;
         if (!isAimedAt(client)) return false;
         com.somevisuals.client.hud.HudManager.onAttack(player, dummy);
-        TargetEspRenderer.onAttack(client, player, dummy);
         var particles = ModuleManager.PARTICLES;
         if (particles.active() && particles.hits.get()) Sparks.spawn(dummy.getBoundingBox().getCenter(), particles.count.get().intValue(), false);
         dummy.setHealth(dummy.getHealth() - ModuleManager.FAKE_DAMAGE.get());

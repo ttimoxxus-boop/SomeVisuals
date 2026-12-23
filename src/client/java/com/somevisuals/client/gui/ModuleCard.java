@@ -28,8 +28,8 @@ import java.util.List;
 
 final class ModuleCard {
 
-    static final float HEADER_H = 32f;
-    private static final float RADIUS = 5f;
+    static final float HEADER_H = 35f;
+    private static final float RADIUS = 8f;
     private static final float PAD = 10f;
     private static final float INSET = 6f;
     private static final float ROW_GAP = 4f;
@@ -96,7 +96,7 @@ final class ModuleCard {
     }
 
     private float chevronX() {
-        return module.isToggleable() ? bindX() - 12f : x + w - PAD - 8f;
+        return module.isToggleable() ? (binding || module.getKey() != GLFW.GLFW_KEY_UNKNOWN ? bindX() : switchX()) - 14f : x + w - PAD - 8f;
     }
 
     private float bindWidth() {
@@ -106,7 +106,8 @@ final class ModuleCard {
     private float bindX() { return switchX() - bindWidth() - 4; }
 
     private boolean overBind(float mx, float my) {
-        return module.isToggleable() && Widgets.inside(mx, my, bindX(), y + 8, bindWidth(), 16);
+        return module.isToggleable() && (binding || module.getKey() != GLFW.GLFW_KEY_UNKNOWN)
+                && Widgets.inside(mx, my, bindX(), y + (HEADER_H - 12) / 2, bindWidth(), 12);
     }
 
     private boolean overChevron(float mx, float my) {
@@ -128,28 +129,33 @@ final class ModuleCard {
         float ex = expandProgress();
 
         float emphasis = Math.max(e * 0.75f, Math.max(hv, ex * 0.65f));
-        int surface = Colors.lerp(0x90171921, 0xED222631, emphasis);
-        Render2D.rect(ctx, x, y, w, h, RADIUS, Theme.interfaceSurface(surface));
-        Render2D.outline(ctx, x, y, w, h, RADIUS, 0.6f, Colors.lerp(0x08FFFFFF, 0x20FFFFFF, emphasis));
+        int surface = Colors.lerp(0xFF151515, 0xFF222222, emphasis);
+        Render2D.gradientH(ctx, x, y, w, h, RADIUS, Colors.lerp(0xFF151515, 0xFF191919, hv), surface);
+        if (module.isToggleable() && e > .01f) {
+            float marker = 4 + 9 * e;
+            float top = y + (HEADER_H - marker) * .5f;
+            Render2D.shadow(ctx, x + 2.5f, top, 1, marker, .5f, 4, Theme.control(.24f * e));
+            Render2D.rect(ctx, x + 2.5f, top, 1, marker, .5f, Theme.control(.85f * e));
+        }
 
-        float right = (hasSettings() ? chevronX() : module.isToggleable() ? bindX() : x + w - PAD) - 6f;
+        float right = (hasSettings() ? chevronX() : module.isToggleable() ?
+                (binding || module.getKey() != GLFW.GLFW_KEY_UNKNOWN ? bindX() : switchX()) : x + w - PAD) - 6f;
 
         String name = Fonts.SEMIBOLD.trim(ClickGuiText.module(module.getName()), 7.4f, right - (x + PAD));
-        Fonts.SEMIBOLD.drawCentered(ctx, name, x + PAD, y + 11.5f, 7.4f,
+        Fonts.SEMIBOLD.drawCentered(ctx, name, x + PAD, y + 12.5f, 7.4f,
                 Colors.lerp(Theme.TEXT_DIM, Theme.TEXT, Math.max(e, Math.max(hv * 0.6f, module.isToggleable() ? 0f : 0.8f))));
-        String desc = Fonts.REGULAR.trim(module.getDescription(), 5.8f, (hasSettings() ? chevronX() - 6f : right) - (x + PAD));
-        Fonts.REGULAR.drawCentered(ctx, desc, x + PAD, y + 22f, 5.8f, Colors.lerp(Theme.TEXT_MUTE, Theme.TEXT_DIM, Math.max(e, hv * 0.5f)));
+        String desc = Fonts.REGULAR.trim(module.getDescription(), 5.8f, right - (x + PAD));
+        Fonts.REGULAR.drawCentered(ctx, desc, x + PAD, y + 23.5f, 5.8f, Colors.lerp(Theme.TEXT_MUTE, Theme.TEXT_DIM, Math.max(e, hv * 0.5f)));
 
         if (module.isToggleable()) {
             float bx = bindX(), bw = bindWidth();
             boolean hot = interactive && overBind(mx, my);
-            Render2D.rect(ctx, bx, y + 8, bw, 16, 4, binding ? Theme.accent(0.28f) : hot ? 0x20FFFFFF : 0x0EFFFFFF);
             if (binding || module.getKey() != GLFW.GLFW_KEY_UNKNOWN) {
+                Render2D.rect(ctx, bx, y + (HEADER_H - 12) / 2, bw, 12, 3, hot || binding ? 0x30FFFFFF : 0x14FFFFFF);
                 String key = binding ? "…" : Fonts.REGULAR.trim(BindComponent.keyName(module.getKey()), 5.4f, bw - 4);
-                Fonts.REGULAR.drawCentered(ctx, key, bx + (bw - Fonts.REGULAR.width(key, 5.4f)) / 2, y + 16, 5.4f,
-                        binding ? Theme.accent() : Theme.TEXT);
-            } else Icons.KEYBOARD.drawCentered(ctx, bx + bw / 2, y + 16, 8, Theme.TEXT_DIM);
-            Widgets.toggle(ctx, switchX(), y + (HEADER_H - Widgets.SWITCH_H) / 2f, e, hv);
+                Fonts.REGULAR.drawCentered(ctx, key, bx + (bw - Fonts.REGULAR.width(key, 5.4f)) / 2, y + HEADER_H / 2, 5.4f, Theme.TEXT);
+            }
+            Widgets.toggle(ctx, switchX(), y + (HEADER_H - Widgets.SWITCH_H) / 2, e, hv);
         }
 
         if (hasSettings()) {
@@ -158,7 +164,7 @@ final class ModuleCard {
             ctx.getMatrices().pushMatrix();
             ctx.getMatrices().translate(cx, cy);
             ctx.getMatrices().rotate((float) Math.PI * ex);
-            Icons.CHEVRON.drawCentered(ctx, 0, 0, 8f, Colors.lerp(Colors.lerp(Theme.TEXT_MUTE, Theme.TEXT, ch), Theme.accent(), ex));
+            Icons.CHEVRON.drawCentered(ctx, 0, 0, 8f, Colors.lerp(Theme.TEXT_MUTE, Theme.TEXT, Math.max(ch, ex)));
             ctx.getMatrices().popMatrix();
         }
 

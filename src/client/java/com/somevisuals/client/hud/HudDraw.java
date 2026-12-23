@@ -19,17 +19,14 @@ import net.minecraft.util.Identifier;
 import org.joml.Vector2f;
 
 public final class HudDraw {
+    public static final float PAD_X = 8, PAD_Y = 5, RADIUS = 6;
+    public static final int TEXT = 0xFFFFFFFF, LABEL = 0xFF8E929B, TRACK = 0x20FFFFFF;
 
     private HudDraw() {
     }
 
     public static void glass(DrawContext ctx, float x, float y, float w, float h, float r) {
-        Render2D.shadow(ctx, x, y, w, h, r, 10f, 0x60000000);
-        boolean blurred = ModuleManager.HUD.blur.get()
-                && Render2D.blur(ctx, x, y, w, h, r, Colors.withAlpha(Theme.interfaceSurface(0xFF141B26), ModuleManager.HUD.glass.get()));
-        if (!blurred) Render2D.rect(ctx, x, y, w, h, r, Theme.interfaceSurface(0xED141B26));
-        else Render2D.rect(ctx, x, y, w, h, r, Theme.interfaceSurface(0x3210131D));
-        Render2D.outlineGradientV(ctx, x, y, w, h, r, 0.7f, 0x36C7DCFA, 0x1291A9C9);
+        card(ctx, x, y, w, h, r);
     }
 
     public static void item(DrawContext ctx, ItemStack stack, float x, float y, float size) {
@@ -39,6 +36,27 @@ public final class HudDraw {
         ctx.getMatrices().scale(size / 16f, size / 16f);
         ctx.drawItem(stack, 0, 0);
         ctx.getMatrices().popMatrix();
+    }
+
+    public static void card(DrawContext ctx, float x, float y, float w, float h, float radius) {
+        int tint = Theme.interfaceSurface(0xFF111318);
+        Render2D.shadow(ctx, x, y + 1, w, h, radius, 7, 0x39000000);
+        boolean blurred = ModuleManager.HUD.blur.get() && Render2D.blur(ctx, x, y, w, h, radius,
+                Colors.withAlpha(tint, ModuleManager.HUD.glass.get()));
+        Render2D.gradientV(ctx, x, y, w, h, radius,
+                Colors.withAlpha(Colors.lerp(tint, TEXT, .04f), blurred ? .78f : .94f),
+                Colors.withAlpha(tint, blurred ? .82f : .97f));
+        Render2D.panelBorder(ctx, x, y, w, h, radius);
+    }
+
+    public static void inset(DrawContext ctx, float x, float y, float w, float h, float radius) {
+        Render2D.rect(ctx, x, y, w, h, radius, 0x5007080C);
+    }
+
+    public static void dial(DrawContext ctx, float x, float y, float radius, float fraction, int color) {
+        Render2D.circleOutline(ctx, x, y, radius, 1, 0x27FFFFFF);
+        Render2D.circle(ctx, x, y, radius - 1.5f, 0x21070D15);
+        Render2D.arc(ctx, x, y, radius, 1, fraction, color);
     }
 
     public static void durability(DrawContext ctx, ItemStack stack, float x, float y, float w) {
@@ -67,10 +85,7 @@ public final class HudDraw {
             Identifier skin = player.getSkin().body().texturePath();
             AbstractTexture texture = MinecraftClient.getInstance().getTextureManager().getTexture(skin);
             TextureSetup setup = TextureSetup.of(texture.getGlTextureView(), RenderSystem.getSamplerCache().get(FilterMode.NEAREST));
-            float t = 1f / 64f;
-            Render2D.texture(ctx, setup, x, y, size, size, 8 * t, 8 * t, 16 * t, 16 * t, 0xFFFFFFFF);
-            float pad = size * 0.04f;
-            Render2D.texture(ctx, setup, x - pad, y - pad, size + pad * 2f, size + pad * 2f, 40 * t, 8 * t, 48 * t, 16 * t, 0xFFFFFFFF);
+            Render2D.portrait(ctx, setup, x, y, size, 5);
             return;
         }
         Vector2f p = ctx.getMatrices().transformPosition(x, y, new Vector2f());

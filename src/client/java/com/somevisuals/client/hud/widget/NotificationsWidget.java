@@ -2,6 +2,7 @@ package com.somevisuals.client.hud.widget;
 
 import com.somevisuals.client.gui.Theme;
 import com.somevisuals.client.hud.HudWidget;
+import com.somevisuals.client.hud.HudDraw;
 import com.somevisuals.client.hud.Notifications;
 import com.somevisuals.client.module.ModuleManager;
 import com.somevisuals.client.render.Render2D;
@@ -33,10 +34,10 @@ public class NotificationsWidget extends HudWidget {
     @Override
     protected void draw(DrawContext ctx, boolean editing) {
         if (editing && Notifications.isEmpty()) {
-            Render2D.rect(ctx, x, y, w, h, 7f, 0x10FFFFFF);
-            Render2D.outline(ctx, x, y, w, h, 7f, 0.8f, Theme.accent(0.35f));
-            String text = "Здесь появятся уведомления";
-            Fonts.REGULAR.drawCentered(ctx, text, x + (w - Fonts.REGULAR.width(text, 6f)) / 2f, y + h / 2f, 6f, Theme.TEXT_DIM);
+            HudDraw.card(ctx, x, y, w, h, 6);
+            Fonts.SEMIBOLD.drawCentered(ctx, "Уведомления", x + HudDraw.PAD_X, y + 8, 7f, HudDraw.TEXT);
+            Fonts.REGULAR.drawCentered(ctx, "Сообщение о том, что случилось", x + HudDraw.PAD_X, y + 16, 5.8f, HudDraw.LABEL);
+            Render2D.rect(ctx, x + 6, y + h - 2.5f, w * .74f, .7f, .35f, 0x88FFFFFF);
         }
         Notifications.render(ctx, x, y, alignRight(), alignBottom());
     }

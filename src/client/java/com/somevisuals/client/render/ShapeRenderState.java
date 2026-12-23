@@ -25,16 +25,27 @@ public record ShapeRenderState(
         float x1 = x + width + expand, y1 = y + height + expand;
         float l0 = -expand, l1x = width + expand, l1y = height + expand;
 
-        int sw = pack(width), sh = pack(height);
-        int r = pack(radius), p = pack(param);
+        int sw = packSize(width), sh = packSize(height);
+        // Two 12-bit fixed-point values fit exactly in a single float vertex attribute.
+        float parameters = (packParam(radius) << 12) | packParam(param);
 
-        vc.vertex(pose, x0, y0).color(colorTopLeft).texture(l0, l0).overlay(sw, sh).light(r, p);
-        vc.vertex(pose, x0, y1).color(colorBottomLeft).texture(l0, l1y).overlay(sw, sh).light(r, p);
-        vc.vertex(pose, x1, y1).color(colorBottomRight).texture(l1x, l1y).overlay(sw, sh).light(r, p);
-        vc.vertex(pose, x1, y0).color(colorTopRight).texture(l1x, l0).overlay(sw, sh).light(r, p);
+        vertex(vc, x0, y0, l0, l0, sw, sh, parameters, colorTopLeft, colorTopRight);
+        vertex(vc, x0, y1, l0, l1y, sw, sh, parameters, colorBottomLeft, colorBottomRight);
+        vertex(vc, x1, y1, l1x, l1y, sw, sh, parameters, colorBottomLeft, colorBottomRight);
+        vertex(vc, x1, y0, l1x, l0, sw, sh, parameters, colorTopLeft, colorTopRight);
     }
 
-    private static int pack(float value) {
-        return Math.max(0, Math.min(Short.MAX_VALUE, Math.round(value * 8f)));
+    private void vertex(VertexConsumer vc, float x, float y, float u, float v, int width, int height,
+                        float parameters, int left, int right) {
+        vc.vertex(pose, x, y).color(left).texture(u, v)
+                .overlay(right >>> 16, right & 0xFFFF).light(width, height).lineWidth(parameters);
+    }
+
+    private static int packSize(float value) {
+        return Math.clamp(Math.round(value * 8f), 1, Short.MAX_VALUE);
+    }
+
+    private static int packParam(float value) {
+        return Math.clamp(Math.round(value * 16f), 0, 0xFFF);
     }
 }

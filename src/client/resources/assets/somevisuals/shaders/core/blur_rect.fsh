@@ -12,7 +12,7 @@ uniform sampler2D Sampler0;
 in vec4 vertexColor;
 in vec2 localPos;
 flat in vec2 rectSize;
-flat in vec2 params;
+flat in ivec2 shapeParams;
 
 out vec4 fragColor;
 
@@ -27,10 +27,11 @@ float hash(vec2 co) {
 
 void main() {
     vec2 halfSize = rectSize * 0.5;
+    vec2 params = vec2(shapeParams) / 16.0;
     float radius = min(params.x, min(halfSize.x, halfSize.y));
     float d = sdRoundBox(localPos - halfSize, halfSize, radius);
-    float aa = max(fwidth(d), 1e-4);
-    float alpha = clamp(0.5 - d / aa, 0.0, 1.0) * clamp(params.y, 0.0, 1.0);
+    float aa = max(fwidth(d) * 0.5, 1e-4);
+    float alpha = (1.0 - smoothstep(-aa, aa, d)) * clamp(params.y / 128.0, 0.0, 1.0);
     if (alpha <= 0.002) {
         discard;
     }

@@ -15,8 +15,6 @@ import net.minecraft.util.Identifier;
 
 public final class AtmosphereSky {
     private static final Anim SKY_FADE = new Anim(0f, 6f);
-    private static final Anim FOG_FADE = new Anim(0f, 6f);
-    private static final Anim SUN_FADE = new Anim(0f, 6f);
     private static long previousFrame;
     private static double phase;
     private static final Identifier SHADER = Identifier.of("somevisuals", "core/nebula");
@@ -30,11 +28,13 @@ public final class AtmosphereSky {
 
     private AtmosphereSky() {}
 
-    public static float fog() { return FOG_FADE.to(ModuleManager.ATMOSPHERE.active() && ModuleManager.ATMOSPHERE.fog.get()).get(); }
-    public static float sun() { return SUN_FADE.to(ModuleManager.ATMOSPHERE.active() && ModuleManager.ATMOSPHERE.sun.get()).get(); }
+    public static float opacity() {
+        var atmosphere = ModuleManager.ATMOSPHERE;
+        return SKY_FADE.to(atmosphere.active() && atmosphere.customSky.get()).get();
+    }
 
     public static void draw() {
-        float fade = SKY_FADE.to(ModuleManager.ATMOSPHERE.active()).get();
+        float fade = opacity();
         if (fade < .004f) return;
         long now = System.nanoTime();
         phase = (phase + Math.min(.05, (now - previousFrame) / 1e9) * ModuleManager.ATMOSPHERE.skySpeed.get() * .22) % Math.TAU;
@@ -42,6 +42,7 @@ public final class AtmosphereSky {
         int mode = Math.max(0, ModuleManager.ATMOSPHERE.skyStyle.getModes().indexOf(ModuleManager.ATMOSPHERE.skyStyle.get()));
         if (ModuleManager.ATMOSPHERE.stars.get()) mode |= 16;
         if (ModuleManager.ATMOSPHERE.meteors.get()) mode |= 32;
+        if (ModuleManager.ATMOSPHERE.sun.get()) mode |= 64;
         // Pack a looping 16-bit phase and the preset + celestial flags into the sky mesh's unused RGB channels.
         int time = (int) (phase / Math.TAU * 65536);
         var mesh = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);

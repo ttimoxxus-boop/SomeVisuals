@@ -17,6 +17,21 @@ float noise3(vec3 p) {
 float cloud(vec3 p) {
     return noise3(p)*.55 + noise3(p*2.07)*.27 + noise3(p*4.13)*.13 + noise3(p*8.27)*.05;
 }
+
+vec3 solarDisk(vec3 background, vec3 d, vec3 axis, vec3 tone, float radius, bool eclipse, float time) {
+    float angle = acos(clamp(dot(d, axis), -1.0, 1.0));
+    if (angle > 0.65) return background;
+    vec3 right = normalize(cross(vec3(0, 1, 0), axis));
+    vec2 p = vec2(dot(d, right), dot(d, cross(axis, right))) / sin(radius);
+    float polar = abs(p.x) > .0001 ? atan(p.y, p.x) : sign(p.y) * 1.5707963;
+    float rays = .74 + .26 * sin(polar * 14.0 + time + sin(polar * 7.0 - time) * 1.6);
+    float disc = 1.0 - smoothstep(radius - .002, radius + .002, angle);
+    float rim = exp(-pow((angle - radius * 1.04) / (radius * .085), 2.0));
+    float halo = exp(-max(0.0, angle - radius) * 13.0);
+    background += tone * (rim * (eclipse ? 1.24 : .44) + halo * rays * .34) * (1.0 - smoothstep(.49, .65, angle));
+    vec3 face = mix(tone, vec3(1), .66);
+    return mix(background, eclipse ? vec3(.005) : face, disc);
+}
 void main() {
     vec3 d = normalize(direction);
     float time = skyParams.x;
@@ -30,8 +45,7 @@ void main() {
     float gas = cloud(vec3(p.x*3.,p.y*20.+warp*5.,p.z*8.) + drift);
     float band = exp(-abs(dot(d,normalize(vec3(-.4,.75,.35)))+warp*.5)*2.7);
     float blue = pow(smoothstep(.29,.79,gas),1.6)*band;
-    float gold = pow(max(0.,cloud(p*7.+11.)-.45),2.)*band;
-    vec3 color = vec3(.006,.008,.018) + vec3(.105,.235,.57)*blue + vec3(.55,.28,.11)*gold;
+    vec3 color = vec3(.006,.008,.018) + vec3(.105,.235,.57)*blue;
     float starScale = 1.0;
     if (mode == 1) {
         float curtain = exp(-12.0 * abs(d.y - .37 - .18 * sin(d.x * 5.0 + time) - warp));
@@ -73,18 +87,12 @@ void main() {
         color += vec3(.35,.55,.72) * exp(-8.0 * abs(d.y + .04)) * .45;
         starScale = .35;
     } else if (mode == 7) {
-        // Eclipse: a black disc wrapped in a blazing corona with slow radial streamers.
-        vec3 sunDir = normalize(vec3(.32,.50,-.60));
-        float ang = acos(clamp(dot(d, sunDir), -1.0, 1.0));
-        float disc = smoothstep(.155, .145, ang);
-        float yaw2 = atan(d.z - sunDir.z, d.x - sunDir.x);
-        float rays = .55 + .45 * sin(yaw2 * 14.0 + time * .9 + sin(yaw2 * 7.0 - time * .6) * 1.8);
-        float corona = exp(-ang * 9.5) * rays + exp(-ang * 24.0) * 1.4;
-        float ring = exp(-pow((ang - .165) * 70.0, 2.0));
         color = vec3(.012,.014,.035) + vec3(.35,.48,.85) * blue * .45;
-        color += mix(vec3(1.0,.66,.24), vec3(1.0,.94,.82), ring) * (corona * .9 + ring * 1.5);
-        color *= 1.0 - disc;
         starScale = .55;
+    } else if (mode == 8) {
+        float silver = smoothstep(.29, .75, gas) * (.27 + .73 * band);
+        color = vec3(.008 + .16 * silver + .10 * exp(-6.0 * abs(d.y)) * cloud(d * 6.0 + drift));
+        starScale = .7;
     }
     if (starsOn) {
         vec3 star = d*215.;
@@ -112,5 +120,11 @@ void main() {
             }
         }
     }
+    if ((flags & 64) != 0) {
+        const vec3 sunTones[9] = vec3[9](vec3(.76,.55,1), vec3(.34,1,.69), vec3(.92,.56,1),
+            vec3(1,.52,.23), vec3(1,.27,.11), vec3(.48,1,.83), vec3(.38,.84,1), vec3(1,.68,.29), vec3(.92));
+        color = solarDisk(color, d, normalize(vec3(.32,.50,-.60)), sunTones[mode], mode == 7 ? .155 : .091, mode == 7, time);
+    }
+    if (mode == 8) color = vec3(dot(color, vec3(.2126,.7152,.0722)));
     fragColor = vec4(color, opacity);
 }

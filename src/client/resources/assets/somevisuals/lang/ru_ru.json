@@ -1,6 +1,16 @@
 {
   "menu.somevisuals.original": "Оригинальное меню",
   "menu.somevisuals.subtitle": "Настрой Minecraft под себя",
+  "menu.somevisuals.worldCount": "Миры: %s",
+  "menu.somevisuals.serverCount": "Серверы: %s",
+  "menu.somevisuals.about": "О нас",
+  "menu.somevisuals.about.title": "О нас",
+  "menu.somevisuals.about.version": "версия %s · бета",
+  "menu.somevisuals.about.creator": "Этот мод создан одним человеком.",
+  "menu.somevisuals.about.beta": "Проект всё ещё в бете: возможны баги и недоделанные функции.",
+  "menu.somevisuals.about.thanks": "Спасибо, что пользуешься Some Visuals!",
+  "menu.somevisuals.about.ai": "В разработке помогала нейросеть.",
+  "menu.somevisuals.about.back": "Назад",
   "key.somevisuals.clickgui": "Меню клиента",
   "key.category.somevisuals.main": "SomeVisuals"
 }

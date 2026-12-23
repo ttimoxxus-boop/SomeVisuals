@@ -1,8 +1,6 @@
 package com.somevisuals.client.render;
 
 import com.mojang.blaze3d.pipeline.BlendFunction;
-import com.mojang.blaze3d.platform.DestFactor;
-import com.mojang.blaze3d.platform.SourceFactor;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.somevisuals.client.util.Colors;
 import net.minecraft.client.render.RenderLayer;
@@ -13,18 +11,21 @@ import net.minecraft.util.math.Vec3d;
 
 final class KillEffectMesh {
     static final RenderLayer SOLID = WorldEffects.layer("kill_effect_color", BlendFunction.TRANSLUCENT, VertexFormat.DrawMode.TRIANGLES);
-    static final RenderLayer GLOW = WorldEffects.layer("kill_effect_glow", new BlendFunction(SourceFactor.SRC_ALPHA, DestFactor.ONE), VertexFormat.DrawMode.TRIANGLES);
-    static final RenderLayer RIBBON = WorldEffects.layer("kill_effect_ribbon", new BlendFunction(SourceFactor.SRC_ALPHA, DestFactor.ONE), VertexFormat.DrawMode.TRIANGLE_STRIP);
+    static final RenderLayer GLOW = Render3D.GLOW_TRIANGLES;
+    static final RenderLayer RIBBON = WorldEffects.layer("kill_effect_ribbon", Render3D.ADDITIVE, VertexFormat.DrawMode.TRIANGLE_STRIP);
     private final VertexConsumer vertices;
     private final MatrixStack.Entry pose;
+    private final boolean soft;
 
     KillEffectMesh(MatrixStack matrices, VertexConsumerProvider.Immediate consumers, RenderLayer layer) {
         vertices = consumers.getBuffer(layer);
         pose = matrices.peek();
+        soft = layer == GLOW;
     }
 
     void vertex(Vec3d p, int color) {
-        vertices.vertex(pose.getPositionMatrix(), (float) p.x, (float) p.y, (float) p.z).color(color);
+        if (soft) Render3D.glowVertex(vertices, pose.getPositionMatrix(), p, color);
+        else vertices.vertex(pose.getPositionMatrix(), (float) p.x, (float) p.y, (float) p.z).color(color);
     }
 
     void triangle(Vec3d a, Vec3d b, Vec3d c, int ca, int cb, int cc) {
@@ -80,6 +81,10 @@ final class KillEffectMesh {
     }
 
     void shard(Vec3d center, Vec3d axis, double width, int color) {
+        if (soft) {
+            Render3D.particleTriangles(vertices, pose.getPositionMatrix(), center, axis, width, color);
+            return;
+        }
         Vec3d u = axis.crossProduct(new Vec3d(0, 1, 0)).normalize().multiply(width);
         if (u.lengthSquared() == 0) u = new Vec3d(width, 0, 0);
         Vec3d v = axis.crossProduct(u).normalize().multiply(width);

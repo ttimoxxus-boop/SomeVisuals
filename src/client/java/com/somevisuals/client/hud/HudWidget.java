@@ -51,11 +51,15 @@ public abstract class HudWidget {
     }
 
     float scaledW() {
-        return w * scale;
+        return w * renderScale();
     }
 
     float scaledH() {
-        return h * scale;
+        return h * renderScale();
+    }
+
+    protected final float renderScale() {
+        return scale * (this instanceof VanillaHudAnchor ? 1f : .82f);
     }
 
     void place(float screenW, float screenH) {

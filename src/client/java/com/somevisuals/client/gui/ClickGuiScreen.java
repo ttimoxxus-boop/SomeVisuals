@@ -25,7 +25,6 @@ import org.joml.Matrix3x2fStack;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
-import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -33,14 +32,30 @@ import java.util.Map;
 
 public class ClickGuiScreen extends Screen {
 
-    private static final float W = 440f, H = 276f, RADIUS = 9f, MARGIN = 13f;
-    private static final float HEADER_Y = 12f, LOGO = 22f;
-    private static final float TABS_Y = 12f, TABS_H = 22f;
-    private static final float BODY_Y = 47f, FOOTER_H = 24f;
-    private static final float SEARCH_W = 94f, SEARCH_H = 20f;
-    private static final float COL_GAP = 8f, CARD_GAP = 6f;
+    private static final float W = 600f, H = 370f, RADIUS = 10f, MARGIN = 13f, SIDE = 118f;
+    private static final float HEADER_Y = 12f, LOGO = 16f;
+    private static final float TABS_Y = 79f, TABS_H = 21f;
+    private static final float BODY_Y = 44f, FOOTER_H = 9f;
+    private static final float SEARCH_W = 83f, SEARCH_H = 19f;
+    private static final float COL_GAP = 5f, CARD_GAP = 5f;
 
-    private static Category category = Category.VISUALS;
+    private enum Section {
+        PLAYER("Player", "Игрок", "player"), VISUAL("Visual", "Визуал", "render"),
+        WORLD("World", "Мир", "compass"), MISC("Misc", "Разное", "misc"),
+        INTERFACE("Interface", "Интерфейс", "client"), THEME("Theme", "Тема", "settings"),
+        SETTINGS("Settings", "Настройки", "settings");
+        final String en, ru, icon;
+        Section(String en, String ru, String icon) { this.en = en; this.ru = ru; this.icon = icon; }
+        String title() { return ClickGuiText.text(en, ru); }
+    }
+    private static final List<Section> TABS = List.of(Section.PLAYER, Section.VISUAL, Section.WORLD, Section.MISC);
+    private static final List<Section> CLIENT_TABS = List.of(Section.INTERFACE, Section.THEME, Section.SETTINGS);
+    private static final List<Module> PLAYER = List.of(ModuleManager.AUTO_SPRINT, ModuleManager.FREE_LOOK, ModuleManager.ZOOM,
+            ModuleManager.NO_HURT_CAM, ModuleManager.ITEM_SWAP, ModuleManager.ELYTRA_SWAP, ModuleManager.TAPE_MOUSE,
+            ModuleManager.FAKE_PLAYER, ModuleManager.FAST_EXP);
+    private static final List<Module> WORLD = List.of(ModuleManager.CUSTOM_WORLD, ModuleManager.ATMOSPHERE, ModuleManager.BRIGHT,
+            ModuleManager.PARTICLES, ModuleManager.BLOCK_HIGHLIGHT);
+    private static Section section = Section.PLAYER;
     private static float offsetX, offsetY;
 
     private final Anim open = new Anim(0f, 10f);
@@ -50,15 +65,16 @@ public class ClickGuiScreen extends Screen {
     private float rawMouseX, rawMouseY;
     private boolean mouseDown, pointer, ibeam, swallowChar;
 
-    private final Anim tabIndicator = new Anim(16f);
-    private boolean tabIndicatorPlaced;
-    private final Map<Category, Anim> tabHover = new EnumMap<>(Category.class);
-    private final Map<Category, Anim> tabActive = new EnumMap<>(Category.class);
+    private int filter;
+    private boolean boundOnly;
 
 
     private final Map<Module, ModuleCard> cards = new HashMap<>();
     private final Anim scroll = new Anim(16f);
     private final Anim content = new Anim(0f, 9f);
+    private final Anim navPosition = new Anim(19f);
+    private final Anim navOpacity = new Anim(16f);
+    private float lastNavRow = Float.NaN;
     private float contentH;
     private List<ModuleCard> visibleCards = List.of();
 
@@ -66,8 +82,7 @@ public class ClickGuiScreen extends Screen {
     private boolean searchFocused;
     private final Anim searchFocus = new Anim(14f);
     private final Anim searchHover = new Anim(14f);
-    private final Anim configHover = new Anim(14f);
-    private static final float CONFIG_W = 74f, CONFIG_H = 18f;
+    private static final float CONFIG_W = 102f, CONFIG_H = 21f;
 
     private boolean dragging;
     private float dragStartX, dragStartY, dragOffsetX, dragOffsetY;
@@ -90,11 +105,11 @@ public class ClickGuiScreen extends Screen {
     }
 
     private float bodyX() {
-        return panelX + MARGIN;
+        return panelX + SIDE + MARGIN;
     }
 
     private float bodyW() {
-        return W - MARGIN * 2f;
+        return W - SIDE - MARGIN * 2f;
     }
 
     private float bodyY() {
@@ -110,15 +125,15 @@ public class ClickGuiScreen extends Screen {
     }
 
     private float searchX() {
-        return panelX + W - MARGIN - SEARCH_W;
+        return panelX + 8;
     }
 
     private float searchY() {
-        return panelY + HEADER_Y + (LOGO - SEARCH_H) / 2f;
+        return panelY + 38;
     }
 
     private float tabsX() {
-        return panelX + MARGIN + LOGO + 8f;
+        return panelX + 8;
     }
 
     private float tabsY() {
@@ -126,25 +141,21 @@ public class ClickGuiScreen extends Screen {
     }
 
     private float tabW() {
-        return 56f;
+        return SIDE - 16;
     }
 
     private float footerY() {
         return panelY + H - FOOTER_H;
     }
 
-    private boolean themePage;
-
-    private boolean overTheme(float mx, float my) {
-        return Widgets.inside(mx, my, searchX() - 28, searchY(), 22, SEARCH_H);
-    }
+    private boolean settingsPage() { return search.isBlank() && (section == Section.THEME || section == Section.SETTINGS); }
 
     private float configX() {
-        return panelX + W - MARGIN - CONFIG_W;
+        return tabsX();
     }
 
     private float configY() {
-        return footerY() + (FOOTER_H - CONFIG_H) / 2f;
+        return panelY + 178;
     }
 
     private boolean overConfig(float mx, float my) {
@@ -155,8 +166,8 @@ public class ClickGuiScreen extends Screen {
         if (!mouseDown || appliedScale < 0) appliedScale = settings().scale.get();
         Window window = client.getWindow();
         float guiScale = window.getScaleFactor();
-        float desired = Math.max(1f, window.getFramebufferHeight() / 1080f * 2f) * appliedScale;
-        float fit = Math.min((width - 12f) / W, (height - 12f) / H);
+        float desired = Math.max(.5f, window.getFramebufferHeight() / 1080f * 2.54f) * appliedScale;
+        float fit = Math.max(.05f, Math.min((width - 12f) / W, (height - 12f) / H));
         uiScale = Math.min(desired / guiScale, fit);
         Render2D.setPixelScale(guiScale * uiScale);
 
@@ -185,7 +196,7 @@ public class ClickGuiScreen extends Screen {
         if (dim > 0.005f) {
             float prev = Render2D.alpha();
             Render2D.setAlpha(1f);
-            Render2D.gradientV(ctx, 0, 0, width, height, 0, Colors.withAlpha(0xFF05060A, dim * 0.5f), Colors.withAlpha(0xFF05060A, dim));
+            Render2D.gradientV(ctx, 0, 0, width, height, 0, Colors.withAlpha(0xFF090909, dim * 0.55f), Colors.withAlpha(0xFF090909, dim));
             Render2D.setAlpha(prev);
         }
     }
@@ -225,6 +236,7 @@ public class ClickGuiScreen extends Screen {
 
         drawWindow(ctx);
         drawHeader(ctx, mx, my);
+        drawNavSelection(ctx);
         drawTabs(ctx, mx, my);
         drawBody(ctx, mx, my);
         drawFooter(ctx, mx, my);
@@ -244,84 +256,151 @@ public class ClickGuiScreen extends Screen {
         Render2D.shadow(ctx, x, y, W, H, RADIUS, 22f, 0x85000000);
 
         boolean glass = settings().blur.get()
-                && Render2D.blur(ctx, x, y, W, H, RADIUS, Colors.withAlpha(0xFF08090E, settings().glass.get()));
-        if (!glass) Render2D.gradientV(ctx, x, y, W, H, RADIUS, 0xF5111218, 0xF50B0C10);
-
-        Render2D.rect(ctx, x, y, W, H, RADIUS, Theme.interfaceSurface(0xA3101118));
-        Render2D.outlineGradientV(ctx, x, y, W, H, RADIUS, .8f, 0x36C7DCFA, 0x1491A9C9);
+                && Render2D.blur(ctx, x, y, W, H, RADIUS, Colors.withAlpha(0xFF181818, settings().glass.get()));
+        Render2D.gradientV(ctx, x, y, W, H, RADIUS, glass ? 0xDB111111 : 0xFC101010, 0xFC080808);
+        Render2D.rect(ctx, x, y, SIDE, H, RADIUS, 0xFF0B0B0B);
+        Render2D.rect(ctx, x + SIDE - RADIUS, y, RADIUS, H, 0, 0xFF0B0B0B);
     }
 
     private void drawHeader(DrawContext ctx, float mx, float my) {
         float lx = panelX + MARGIN, ly = panelY + HEADER_Y;
 
         ClientLogo.draw(ctx, lx, ly, LOGO);
+        Fonts.SEMIBOLD.drawCentered(ctx, "Some Visuals", lx + LOGO + 6, ly + 5, 9.2f, Theme.TEXT);
+        Fonts.REGULAR.drawCentered(ctx, "Minecraft · 1.21.11", lx + LOGO + 6, ly + 13, 5.7f, Theme.TEXT_DIM);
+
+        var modules = sectionModules();
+        String title = search.isBlank() ? section.title() : ClickGuiText.text("Search", "Поиск");
+        Fonts.SEMIBOLD.drawCentered(ctx, title, bodyX(), panelY + 20, 13, Theme.TEXT);
+        long active = modules.stream().filter(Module::isEnabled).count();
+        if (!settingsPage()) Fonts.REGULAR.drawCentered(ctx, ClickGuiText.text("Enabled ", "Включено ") + active
+                + ClickGuiText.text(" of ", " из ") + modules.size(), bodyX(), panelY + 32, 6.4f, Theme.TEXT_DIM);
+        drawFilters(ctx, mx, my);
 
         float sx = searchX(), sy = searchY();
-        boolean themeHovered = overTheme(mx, my);
-        if (themeHovered) pointer = true;
-        Render2D.rect(ctx, sx - 28, sy, 22, SEARCH_H, 7, themePage ? Theme.accent(0.28f) : themeHovered ? 0x20FFFFFF : 0x0DFFFFFF);
-        Icons.SETTINGS.drawCentered(ctx, sx - 17, sy + SEARCH_H / 2, 10, Theme.accent());
         boolean over = Widgets.inside(mx, my, sx, sy, SEARCH_W, SEARCH_H);
         if (over) ibeam = true;
         float f = searchFocus.to(searchFocused).get();
         float hv = searchHover.to(over).get();
         float r = SEARCH_H / 2f;
 
-        Render2D.rect(ctx, sx, sy, SEARCH_W, SEARCH_H, r, Colors.lerp(0x0DFFFFFF, 0x16FFFFFF, Math.max(hv, f)));
-        if (f > 0.01f) Render2D.shadow(ctx, sx, sy, SEARCH_W, SEARCH_H, r, 8f, Theme.accent(0.18f * f));
-        Render2D.outline(ctx, sx, sy, SEARCH_W, SEARCH_H, r, 1f, Colors.lerp(0x0CFFFFFF, Theme.accent(0.6f), f));
-        Icons.SEARCH.drawCentered(ctx, sx + 11f, sy + r, 8f, Colors.lerp(Theme.TEXT_MUTE, Theme.accent(), f));
+        Render2D.rect(ctx, sx, sy, SEARCH_W, SEARCH_H, 6, Colors.lerp(0x0DFFFFFF, 0x20FFFFFF, Math.max(hv, f)));
+        if (f > .01f) Render2D.outline(ctx, sx, sy, SEARCH_W, SEARCH_H, 6, .6f, Colors.fade(0xFFBBBBBB, f * .55f));
+        Icons.SEARCH.drawCentered(ctx, sx + 10f, sy + r, 8f, Theme.TEXT_DIM);
 
-        float textX = sx + 20f, maxW = SEARCH_W - 28f;
+        float textX = sx + 17f, maxW = SEARCH_W - 22f;
         if (search.isEmpty()) {
              Fonts.REGULAR.drawCentered(ctx, ClickGuiText.text("Search", "Поиск"), textX, sy + r, 6.2f, Theme.TEXT_MUTE);
+             if (!searchFocused) {
+                 Render2D.rect(ctx, sx + SEARCH_W - 13, sy + 5.5f, 9, 8, 2.5f, 0x16FFFFFF);
+                 Fonts.REGULAR.drawCentered(ctx, "/", sx + SEARCH_W - 10, sy + r, 5.2f, Theme.TEXT_DIM);
+             }
         } else {
             Fonts.REGULAR.drawCentered(ctx, Fonts.REGULAR.trim(search, 6.2f, maxW), textX, sy + r, 6.2f, Theme.TEXT);
         }
         if (searchFocused && (System.currentTimeMillis() / 500) % 2 == 0) {
             float caret = textX + Math.min(Fonts.REGULAR.width(search, 6.2f), maxW) + 0.8f;
-            Render2D.rect(ctx, caret, sy + r - 4f, 0.8f, 8f, 0.4f, Theme.accent());
+            Render2D.rect(ctx, caret, sy + r - 4f, 0.8f, 8f, 0.4f, Theme.TEXT);
         }
+        float kx = sx + SEARCH_W + 3;
+        boolean keysOver = Widgets.inside(mx, my, kx, sy, 16, SEARCH_H);
+        if (keysOver) pointer = true;
+        Render2D.rect(ctx, kx, sy, 16, SEARCH_H, 5.5f, boundOnly ? 0xFF3B3B3B : keysOver ? 0xFF222222 : 0xFF151515);
+        Icons.KEYBOARD.drawCentered(ctx, kx + 8, sy + r, 9, boundOnly || keysOver ? Theme.TEXT : Theme.TEXT_DIM);
     }
 
     private void drawTabs(DrawContext ctx, float mx, float my) {
-        float x = tabsX(), y = tabsY(), h = TABS_H, slot = tabW();
-
-        float target = x + 2f + category.ordinal() * slot;
-        if (!tabIndicatorPlaced) {
-            tabIndicator.snap(target);
-            tabIndicatorPlaced = true;
+        Fonts.SEMIBOLD.drawCentered(ctx, ClickGuiText.text("Modules", "Модули"), tabsX() + 6, tabsY() - 8, 5.8f, Theme.TEXT_DIM);
+        for (int i = 0; i < TABS.size(); i++) {
+            Section tab = TABS.get(i);
+            float y = tabsY() + i * TABS_H;
+            boolean over = Widgets.inside(mx, my, tabsX(), y, tabW(), TABS_H);
+            sideRow(ctx, y, Icons.get(tab.icon), tab.title(), over, search.isBlank() && section == tab);
+            String count = Long.toString(modules(tab).stream().filter(Module::isEnabled).count());
+            Fonts.REGULAR.drawCentered(ctx, count, tabsX() + tabW() - 7 - Fonts.REGULAR.width(count, 5.7f), y + TABS_H / 2, 5.7f, Theme.TEXT_DIM);
         }
-        float ix = tabIndicator.to(target).get();
-        float searching = themePage ? 0f : search.isBlank() ? 1f : 0.35f;
-        Render2D.rect(ctx, x, y, slot * Category.values().length + 4, h, 7f, 0x451B2533);
-        Render2D.rect(ctx, ix + 3f, y + 2f, slot - 6f, h - 4f, 5f, Theme.accent(.15f * searching));
-        Render2D.rect(ctx, ix + (slot - 18f) / 2f, y + h - 2.5f, 18f, 1.25f, 0.6f, Theme.accent(0.9f * searching));
+    }
 
-        for (Category cat : Category.values()) {
-            float sx = x + 2f + cat.ordinal() * slot;
-            boolean over = Widgets.inside(mx, my, sx, y, slot, h);
+    private void drawNavSelection(DrawContext ctx) {
+        int main = TABS.indexOf(section), clientTab = CLIENT_TABS.indexOf(section);
+        float row = main >= 0 ? tabsY() - panelY + main * TABS_H : configY() - panelY + (clientTab + 1) * TABS_H;
+        if (Float.isNaN(lastNavRow)) navPosition.snap(row);
+        lastNavRow = row;
+        float y = panelY + navPosition.to(row).get();
+        float alpha = navOpacity.to(search.isBlank()).get();
+        if (alpha < .01f) return;
+        Render2D.gradientH(ctx, tabsX(), y, tabW(), TABS_H - 1, 6, Colors.fade(0xFF262626, alpha), Colors.fade(0xFF151515, alpha));
+        Render2D.shadow(ctx, tabsX() + 2.5f, y + 6, 1, 9, .5f, 4, Colors.fade(0xAAFFFFFF, alpha));
+        Render2D.rect(ctx, tabsX() + 2.5f, y + 6, 1, 9, .5f, Colors.fade(0xFFF4F4F4, alpha));
+    }
+
+    private final Map<String, Anim> navInk = new HashMap<>();
+
+    private void sideRow(DrawContext ctx, float y, com.somevisuals.client.render.icon.Icon icon, String label, boolean over, boolean selected) {
+        if (over) pointer = true;
+        float emphasis = navInk.computeIfAbsent(label, key -> new Anim(selected ? 1f : 0f, 17f)).to(selected ? 1 : over ? .58f : 0).get();
+        if (!selected && emphasis > .01f) Render2D.rect(ctx, tabsX(), y, tabW(), TABS_H - 1, 6, Colors.fade(0x10FFFFFF, emphasis));
+        int color = Colors.lerp(Theme.TEXT_DIM, Theme.TEXT, emphasis);
+        icon.drawCentered(ctx, tabsX() + 12, y + TABS_H / 2, 8, color);
+        Fonts.SEMIBOLD.drawCentered(ctx, label, tabsX() + 23, y + TABS_H / 2, 7.1f, color);
+    }
+
+    private float filterX() { return panelX + W - MARGIN - 81; }
+    private float filterY() { return panelY + 16; }
+
+    private void drawFilters(DrawContext ctx, float mx, float my) {
+        if (settingsPage()) return;
+        float px = filterX() - 107, py = filterY();
+        boolean overProfile = Widgets.inside(mx, my, px, py, 80, 18);
+        boolean overReset = Widgets.inside(mx, my, px + 85, py, 18, 18);
+        if (overProfile || overReset) pointer = true;
+        Render2D.rect(ctx, px, py, 80, 18, 6, overProfile ? 0xFF222222 : 0xFF171717);
+        Render2D.outline(ctx, px, py, 80, 18, 6, .45f, 0x18FFFFFF);
+        String profile = Config.activeProfile();
+        if (profile.isBlank()) profile = ClickGuiText.text("Default profile", "Стандартный профиль");
+        Fonts.REGULAR.drawCentered(ctx, Fonts.REGULAR.trim(profile, 6.2f, 68), px + 7, py + 9, 6.2f, Theme.TEXT_DIM);
+        Render2D.rect(ctx, px + 85, py, 18, 18, 6, overReset ? 0xFF242424 : 0xFF171717);
+        Fonts.REGULAR.drawCentered(ctx, "↻", px + 90, py + 9, 8f, Theme.TEXT_DIM);
+        Render2D.rect(ctx, filterX(), filterY(), 81, 18, 6, 0xFF171717);
+        String[] labels = {ClickGuiText.text("All", "Все"), ClickGuiText.text("On", "Вкл"), ClickGuiText.text("Off", "Выкл")};
+        for (int i = 0; i < labels.length; i++) {
+            float x = filterX() + i * 27;
+            boolean over = Widgets.inside(mx, my, x, filterY(), 27, 18);
             if (over) pointer = true;
-            float hv = tabHover.computeIfAbsent(cat, c -> new Anim(14f)).to(over).get();
-            float a = tabActive.computeIfAbsent(cat, c -> new Anim(c == category ? 1f : 0f, 12f)).to(cat == category).get() * searching;
-
-            String label = ClickGuiText.category(cat);
-            float textW = Fonts.SEMIBOLD.width(label, 7.4f);
-            float cx = sx + (slot - textW) / 2f, cy = y + h / 2f;
-            int text = Colors.lerp(Colors.lerp(Theme.TEXT_DIM, Theme.TEXT, hv * .55f), Theme.TEXT, a);
-            Fonts.SEMIBOLD.drawCentered(ctx, label, cx, cy, 7.4f, text);
+            if (i == filter || over) Render2D.rect(ctx, x + 1.5f, filterY() + 1.5f, 24, 15, 5, i == filter ? 0xFF444444 : 0x19FFFFFF);
+            String label = labels[i];
+            Fonts.SEMIBOLD.drawCentered(ctx, label, x + (27 - Fonts.SEMIBOLD.width(label, 6.3f)) / 2, filterY() + 9, 6.3f,
+                    i == filter || over ? Theme.TEXT : Theme.TEXT_DIM);
         }
     }
 
     private List<Module> filteredModules() {
-        if (themePage) return List.of(ModuleManager.CLICK_GUI, ModuleManager.COLORS);
-        if (search.isBlank()) return ModuleManager.byCategory(category);
+        var modules = sectionModules();
+        if (settingsPage()) return modules;
+        return modules.stream().filter(mod -> (filter == 0 || mod.isEnabled() == (filter == 1))
+                && (!boundOnly || mod.getKey() != GLFW.GLFW_KEY_UNKNOWN)).toList();
+    }
+
+    private List<Module> sectionModules() {
+        if (search.isBlank()) return modules(section);
         String q = search.toLowerCase(Locale.ROOT).trim();
         return ModuleManager.all().stream()
                 .filter(mod -> mod.getName().toLowerCase(Locale.ROOT).contains(q)
                         || ClickGuiText.module(mod.getName()).toLowerCase(Locale.ROOT).contains(q)
                         || mod.getDescription().toLowerCase(Locale.ROOT).contains(q))
                 .toList();
+    }
+
+    private static List<Module> modules(Section tab) {
+        return switch (tab) {
+            case PLAYER -> PLAYER;
+            case VISUAL -> ModuleManager.byCategory(Category.VISUALS).stream().filter(m -> !WORLD.contains(m)).toList();
+            case WORLD -> WORLD;
+            case MISC -> ModuleManager.byCategory(Category.UTILITIES).stream().filter(m -> !PLAYER.contains(m)).toList();
+            case INTERFACE -> ModuleManager.byCategory(Category.HUD).stream().filter(m -> m != ModuleManager.CLICK_GUI).toList();
+            case THEME -> List.of(ModuleManager.COLORS);
+            case SETTINGS -> List.of(ModuleManager.CLICK_GUI);
+        };
     }
 
     private void drawBody(DrawContext ctx, float mx, float my) {
@@ -375,44 +454,36 @@ public class ClickGuiScreen extends Screen {
         float cx = x + w / 2f, cy = y + h / 2f - 12f;
         Render2D.circle(ctx, cx, cy - 4f, 18f, 0x0AFFFFFF);
         Render2D.circleOutline(ctx, cx, cy - 4f, 18f, 0.8f, 0x10FFFFFF);
-        (searching ? Icons.SEARCH : category.icon()).drawCentered(ctx, cx, cy - 4f, 16f, Theme.TEXT_MUTE);
+        (searching ? Icons.SEARCH : Icons.get(section.icon)).drawCentered(ctx, cx, cy - 4f, 16f, Theme.TEXT_MUTE);
 
-        String title = searching ? ClickGuiText.text("No results", "Ничего не найдено") : ClickGuiText.text("No modules", "Здесь пока пусто");
-        String sub = searching ? ClickGuiText.text("Try another query", "Попробуй другой запрос") : ClickGuiText.category(category);
+        String title = searching || filter != 0 || boundOnly ? ClickGuiText.text("No results", "Ничего не найдено") : ClickGuiText.text("No modules", "Здесь пока пусто");
+        String sub = boundOnly ? ClickGuiText.text("Turn off the bind filter", "Отключи фильтр биндов")
+                : filter != 0 ? ClickGuiText.text("Try All", "Попробуй фильтр «Все»")
+                : searching ? ClickGuiText.text("Try another query", "Попробуй другой запрос") : section.title();
         Fonts.SEMIBOLD.drawCentered(ctx, title, cx - Fonts.SEMIBOLD.width(title, 7.4f) / 2f, cy + 24f, 7.4f, Theme.TEXT_DIM);
         Fonts.REGULAR.drawCentered(ctx, sub, cx - Fonts.REGULAR.width(sub, 6f) / 2f, cy + 35f, 6f, Theme.TEXT_MUTE);
     }
 
     private void drawFooter(DrawContext ctx, float mx, float my) {
-        float y = footerY(), cy = y + FOOTER_H / 2f;
-        Render2D.rect(ctx, panelX + MARGIN, y, bodyW(), 0.7f, 0.35f, 0x0EFFFFFF);
-
-        float hx = panelX + MARGIN;
-        hx = hint(ctx, hx, cy, "LMB", ClickGuiText.text("toggle", "вкл / выкл"));
-        hx = hint(ctx, hx + 8f, cy, "RMB", ClickGuiText.text("settings", "настройки"));
-        hint(ctx, hx + 8f, cy, "MMB", ClickGuiText.text("bind key", "назначить клавишу"));
-
-        boolean configHovered = overConfig(mx, my);
-        if (configHovered) pointer = true;
-        float chv = configHover.to(configHovered).get();
-        float cx = configX(), cyBtn = configY();
-        Render2D.rect(ctx, cx, cyBtn, CONFIG_W, CONFIG_H, 6f, Colors.lerp(0x0DFFFFFF, 0x20FFFFFF, chv));
-        Render2D.outline(ctx, cx, cyBtn, CONFIG_W, CONFIG_H, 6f, .7f,
-                Colors.lerp(0x12FFFFFF, Theme.accent(.45f), chv));
-        String configLabel = ClickGuiText.text("Configs", "Конфиги");
-        float configLabelW = Fonts.SEMIBOLD.width(configLabel, 6.2f);
-        float configContentW = 9.5f + 4.5f + configLabelW;
-        float configOriginX = cx + (CONFIG_W - configContentW) / 2f;
-        float midY = cyBtn + CONFIG_H / 2f;
-        Icons.CONFIG.drawCentered(ctx, configOriginX + 4.75f, midY, 9.5f, Colors.lerp(Theme.TEXT_DIM, Theme.accent(), chv));
-        Fonts.SEMIBOLD.drawCentered(ctx, configLabel, configOriginX + 14f, midY, 6.2f, Colors.lerp(Theme.TEXT_DIM, Theme.TEXT, chv));
-    }
-
-    private float hint(DrawContext ctx, float x, float cy, String key, String text) {
-        float kw = Fonts.SEMIBOLD.width(key, 5.2f) + 8f;
-        Render2D.rect(ctx, x, cy - 5f, kw, 10f, 3f, 0x10FFFFFF);
-        Fonts.SEMIBOLD.drawCentered(ctx, key, x + 4f, cy, 5.2f, Theme.TEXT_DIM);
-        return x + kw + 4f + Fonts.REGULAR.drawCentered(ctx, text, x + kw + 4f, cy, 5.6f, Theme.TEXT_MUTE);
+        Fonts.SEMIBOLD.drawCentered(ctx, ClickGuiText.text("Client", "Клиент"), tabsX() + 6, configY() - 8, 5.8f, Theme.TEXT_DIM);
+        sideRow(ctx, configY(), Icons.CONFIG, ClickGuiText.text("Configs", "Конфиги"), overConfig(mx, my), false);
+        for (int i = 0; i < CLIENT_TABS.size(); i++) {
+            Section tab = CLIENT_TABS.get(i);
+            float row = configY() + (i + 1) * TABS_H;
+            sideRow(ctx, row, Icons.get(tab.icon), tab.title(), Widgets.inside(mx, my, configX(), row, CONFIG_W, CONFIG_H),
+                    search.isBlank() && section == tab);
+        }
+        float y = panelY + H - 25;
+        if (client.player != null) com.somevisuals.client.hud.HudDraw.head(ctx, client.player, tabsX() + 4, y, 16);
+        String user = com.somevisuals.client.utility.StreamerPrivacy.name(client.getSession().getUsername());
+        Fonts.SEMIBOLD.drawCentered(ctx, Fonts.SEMIBOLD.trim(user, 7.4f, 48), tabsX() + 27, y + 5, 7.4f, Theme.TEXT);
+        String profile = Config.activeProfile();
+        if (profile.isBlank()) profile = ClickGuiText.text("Default profile", "Стандартный профиль");
+        Fonts.REGULAR.drawCentered(ctx, Fonts.REGULAR.trim(profile, 5.8f, 48), tabsX() + 27, y + 13, 5.8f, Theme.TEXT_DIM);
+        boolean langOver = Widgets.inside(mx, my, tabsX() + 76, y, 26, 16);
+        if (langOver) pointer = true;
+        Render2D.rect(ctx, tabsX() + 76, y, 26, 16, 5, langOver ? 0xFF272727 : 0xFF171717);
+        Fonts.SEMIBOLD.drawCentered(ctx, ClickGuiText.text("EN", "RU"), tabsX() + 84.5f, y + 8, 6f, Theme.TEXT_DIM);
     }
 
     private boolean anyOverlay() {
@@ -420,10 +491,9 @@ public class ClickGuiScreen extends Screen {
         return false;
     }
 
-    private void setCategory(Category cat) {
-        if (cat == category && search.isBlank() && !themePage) return;
-        themePage = false;
-        category = cat;
+    private void setSection(Section tab) {
+        if (tab == section && search.isBlank()) return;
+        section = tab;
         search = "";
         searchFocused = false;
         scroll.snap(0f);
@@ -446,17 +516,7 @@ public class ClickGuiScreen extends Screen {
             }
         }
 
-        if (button == 0 && overTheme(mx, my)) {
-            ModuleManager.COLORS.click(1.12f);
-            themePage = !themePage;
-            search = "";
-            searchFocused = false;
-            scroll.snap(0);
-            content.snap(0).to(1);
-            return true;
-        }
-
-        if (button == 0 && overConfig(mx, my)) {
+        if (button == 0 && (overConfig(mx, my) || !settingsPage() && Widgets.inside(mx, my, filterX() - 107, filterY(), 80, 18))) {
             ModuleManager.COLORS.click(1.12f);
             Config.save();
             mouseDown = false;
@@ -466,15 +526,46 @@ public class ClickGuiScreen extends Screen {
             return true;
         }
 
-        for (Category cat : Category.values()) {
-            if (Widgets.inside(mx, my, tabsX() + 2f + cat.ordinal() * tabW(), tabsY(), tabW(), TABS_H)) {
-                setCategory(cat);
+        if (button == 0 && Widgets.inside(mx, my, tabsX() + 76, panelY + H - 25, 26, 16)) {
+            settings().russian.set(!settings().russian.get());
+            Config.changed();
+            return true;
+        }
+        if (button == 0 && !settingsPage() && Widgets.inside(mx, my, filterX() - 22, filterY(), 18, 18)) {
+            filter = 0;
+            boundOnly = false;
+            search = "";
+            searchFocused = false;
+            scroll.snap(0);
+            return true;
+        }
+        if (button == 0 && !settingsPage() && Widgets.inside(mx, my, filterX(), filterY(), 81, 18)) {
+            filter = Math.min(2, (int) ((mx - filterX()) / 27));
+            scroll.snap(0);
+            return true;
+        }
+        for (int i = 0; i < TABS.size(); i++) {
+            if (button == 0 && Widgets.inside(mx, my, tabsX(), tabsY() + i * TABS_H, tabW(), TABS_H)) {
+                setSection(TABS.get(i));
                 ModuleManager.COLORS.click(1.12f);
                 return true;
             }
         }
 
-        searchFocused = !themePage && Widgets.inside(mx, my, searchX(), searchY(), SEARCH_W, SEARCH_H);
+        if (button == 0) {
+            for (int i = 0; i < CLIENT_TABS.size(); i++) if (Widgets.inside(mx, my, configX(), configY() + (i + 1) * TABS_H, CONFIG_W, CONFIG_H)) {
+                setSection(CLIENT_TABS.get(i));
+                ModuleManager.COLORS.click(1.12f);
+                return true;
+            }
+            if (Widgets.inside(mx, my, searchX() + SEARCH_W + 3, searchY(), 16, SEARCH_H)) {
+                boundOnly = !boundOnly;
+                if (settingsPage()) setSection(Section.PLAYER);
+                scroll.snap(0);
+                return true;
+            }
+        }
+        searchFocused = Widgets.inside(mx, my, searchX(), searchY(), SEARCH_W, SEARCH_H);
         if (searchFocused) return true;
 
         boolean inBody = Widgets.inside(mx, my, bodyX(), bodyY(), bodyW(), bodyH());
@@ -544,7 +635,7 @@ public class ClickGuiScreen extends Screen {
         if (key == GLFW.GLFW_KEY_ESCAPE) {
             if (anyOverlay()) {
                 for (ModuleCard card : visibleCards) card.overlayClicked(-1e4f, -1e4f, 0);
-            } else if (!search.isEmpty()) {
+            } else if (searchFocused || !search.isEmpty()) {
                 search = "";
                 searchFocused = false;
             } else {
@@ -554,6 +645,11 @@ public class ClickGuiScreen extends Screen {
         }
         if (key == SomeVisualsClient.clickGuiKey() && !searchFocused) {
             close();
+            return true;
+        }
+        if (key == GLFW.GLFW_KEY_SLASH && !searchFocused && !anyOverlay()) {
+            searchFocused = true;
+            swallowChar = true;
             return true;
         }
         if (key == GLFW.GLFW_KEY_BACKSPACE && !search.isEmpty()) {
@@ -575,7 +671,7 @@ public class ClickGuiScreen extends Screen {
             swallowChar = false;
             return true;
         }
-        if (themePage) return true;
+        if (settingsPage() && !searchFocused) return true;
         if (!input.isValidChar()) return false;
         if (search.length() >= 24) return true;
         search += input.asString();

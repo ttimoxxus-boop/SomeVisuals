@@ -5,11 +5,9 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.hud.PlayerListHud;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.network.PlayerListEntry;
-import net.minecraft.client.util.InputUtil;
 import net.minecraft.text.Text;
 import com.somevisuals.client.utility.StreamerPrivacy;
 import com.somevisuals.client.utility.FriendManager;
-import org.lwjgl.glfw.GLFW;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -63,16 +61,7 @@ abstract class PlayerListMixin {
     }
     @WrapOperation(method = "collectPlayerEntries", at = @At(value = "INVOKE", target = "Ljava/util/stream/Stream;limit(J)Ljava/util/stream/Stream;"))
     private Stream<PlayerListEntry> somevisuals$sort(Stream<PlayerListEntry> entries, long limit, Operation<Stream<PlayerListEntry>> original) {
-        boolean friends = FriendManager.hasFriends();
-        var window = MinecraftClient.getInstance().getWindow();
-        boolean sortPing = ModuleManager.SHIFT_TAB.isEnabled() && (InputUtil.isKeyPressed(window, GLFW.GLFW_KEY_LEFT_SHIFT)
-                || InputUtil.isKeyPressed(window, GLFW.GLFW_KEY_RIGHT_SHIFT));
-        if (!friends && !sortPing) return original.call(entries, limit);
-        return original.call(entries.sorted(Comparator.comparingInt(entry -> {
-            if (FriendManager.isFriend(entry.getProfile().name())) return Integer.MIN_VALUE;
-            if (!sortPing) return 0;
-            int latency = entry.getLatency();
-            return latency < 0 ? Integer.MAX_VALUE : latency;
-        })), limit);
+        if (!FriendManager.hasFriends()) return original.call(entries, limit);
+        return original.call(entries.sorted(Comparator.comparing(entry -> !FriendManager.isFriend(entry.getProfile().name()))), limit);
     }
 }

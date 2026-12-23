@@ -32,7 +32,7 @@ public final class ModuleManager {
 
     public static final ClickGuiModule CLICK_GUI = register(new ClickGuiModule());
     public static final HudModule HUD = register(new HudModule());
-    public static final com.somevisuals.client.module.setting.ModeSetting TARGET_HUD_STYLE = new com.somevisuals.client.module.setting.ModeSetting("Стиль", "Подробный", "Компактный");
+    public static final com.somevisuals.client.module.setting.ModeSetting TARGET_HUD_STYLE = new com.somevisuals.client.module.setting.ModeSetting("Стиль", "Карточка", "Подробный", "Компактный");
     public static final Module TARGET_HUD = register(new Module("Target HUD", "Здоровье и действия последней атакованной цели", Category.HUD) {{ add(TARGET_HUD_STYLE); }});
     public static final NotificationsModule NOTIFICATIONS = register(new NotificationsModule());
     public static final Visuals.Aspect ASPECT = register(new Visuals.Aspect());
@@ -58,7 +58,6 @@ public final class ModuleManager {
     public static final Visuals.BlockHighlight BLOCK_HIGHLIGHT = register(new Visuals.BlockHighlight());
     public static final Visuals.Chams HAND_CHAMS = register(new Visuals.Chams("Hand Chams", "Заливка или шейдер рук и предметов от первого лица"));
     public static final Visuals.Chams SKIN_CHAMS = register(new Visuals.Chams("Skin Chams", "Заливка своего скина от третьего лица"));
-    public static final Visuals.TargetEsp TARGET_ESP = register(new Visuals.TargetEsp());
     public static final Visuals.LowHealth LOW_HEALTH = register(new Visuals.LowHealth());
     public static final ParticleEffectModule KILL_EFFECT = register(new ParticleEffectModule("Kill Effect", "Локальный эффект смерти игрока или моба",
             "Lightning", "Frost", "Soul", "Vortex", "Shatter"));
@@ -73,7 +72,6 @@ public final class ModuleManager {
     public static final Module ARMOR_COLOR = register(new Module("Armor Color", "Анимированный градиент на броне", Category.VISUALS) {{
         add(ARMOR_START, ARMOR_END, ARMOR_SPEED, ARMOR_DURABILITY);
     }});
-    public static final Module SHIFT_TAB = register(new Module("Shift Tab", "При Shift+Tab сортирует игроков по задержке", Category.UTILITIES) {});
     public static final Module STREAMER = register(new Module("Streamer Mode", "Скрывает имена в чате, Tab и HUD и заменяет скины", Category.UTILITIES) {});
     public static final ItemPickupLoggerModule ITEM_PICKUP_LOGGER = register(new ItemPickupLoggerModule());
     public static final TotemTrackerModule TOTEM_TRACKER = register(new TotemTrackerModule());
@@ -110,9 +108,6 @@ public final class ModuleManager {
     });
     public static final Module MACE_HELPER = register(new Module("Mace Helper", "Кулдаун и подсказка падения с булавой", Category.HUD) {});
     public static final Visuals.Atmosphere ATMOSPHERE = register(new Visuals.Atmosphere());
-    public static final Module INVENTORY_MANAGER = register(new Module("Inventory Manager", "Сравнивает раскладку с сохранённой", Category.UTILITIES) {{
-        add(new com.somevisuals.client.module.setting.ActionSetting("Запомнить текущий инвентарь", com.somevisuals.client.utility.InventoryLayout::capture));
-    }});
     public static final Module VANILLA_HUD = register(new Module("Vanilla HUD", "Перетаскивание босс-бара и скорборда в чате", Category.HUD) {});
     public static final com.somevisuals.client.module.setting.ModeSetting ITEM_SWAP_MODE = new com.somevisuals.client.module.setting.ModeSetting(
             "Режим", "Сфера ↔ Талик", "Два талика", "Две сферы");

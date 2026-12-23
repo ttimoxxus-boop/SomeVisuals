@@ -10,7 +10,7 @@ layout(std140) uniform DynamicTransforms {
 in vec4 vertexColor;
 in vec2 localPos;
 flat in vec2 rectSize;
-flat in vec2 params;
+flat in ivec2 shapeParams;
 
 out vec4 fragColor;
 
@@ -25,6 +25,7 @@ float dither(vec2 co) {
 
 void main() {
     vec2 halfSize = rectSize * 0.5;
+    vec2 params = vec2(shapeParams) / 16.0;
     float radius = min(params.x, min(halfSize.x, halfSize.y));
     float softness = max(params.y, 0.001);
     float d = sdRoundBox(localPos - halfSize, halfSize, radius);

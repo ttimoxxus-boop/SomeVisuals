@@ -5,6 +5,7 @@ import com.somevisuals.client.module.ModuleManager;
 import com.somevisuals.client.module.visual.ParticleEffectModule;
 import com.somevisuals.client.util.Colors;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.world.ClientWorld;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.item.ItemStack;
@@ -67,7 +68,7 @@ public final class DeathAndTotemEffects {
         }
     }
 
-    static void draw(WorldDecor batch, long now) {
+    static void draw(WorldDecor batch, VertexConsumer out, long now) {
         for (Burst burst : bursts) {
             if (burst.position.squaredDistanceTo(batch.camera()) > 1024) continue;
             double t = (now - burst.start) / (double) burst.life;
@@ -89,9 +90,7 @@ public final class DeathAndTotemEffects {
                 Vec3d center = anchor.add(Math.cos(angle) * radius * burst.size, height * burst.size,
                         Math.sin(angle) * radius * burst.size);
                 double size = burst.size * (.035 + (i % 4) * .012) * (1 - .55 * t);
-                Vec3d side = batch.right().multiply(size);
-                Vec3d up = batch.up().multiply(size * 1.4);
-                batch.quad(center.add(up), center.add(side), center.subtract(up), center.subtract(side), color);
+                 Render3D.halo(out, batch.matrix(), center, batch.right(), batch.up(), size * 2, color);
             }
         }
     }

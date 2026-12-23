@@ -54,21 +54,20 @@ public class SliderComponent extends SettingComponent {
         float valueW = Fonts.SEMIBOLD.width(value, VALUE_SIZE);
         float right = x + w - PAD;
         Fonts.REGULAR.drawCentered(ctx, max, right - maxW, y + 10.5f, VALUE_SIZE, Theme.TEXT_MUTE);
-        Fonts.SEMIBOLD.drawCentered(ctx, value, right - maxW - valueW, y + 10.5f, VALUE_SIZE, Theme.accent());
+        Fonts.SEMIBOLD.drawCentered(ctx, value, right - maxW - valueW, y + 10.5f, VALUE_SIZE, Theme.CONTROL);
 
         float t = fill.to(setting.progress()).get();
         float tx = trackX(), ty = trackY(), tw = trackW();
         Render2D.rect(ctx, tx, ty, tw, TRACK_H, TRACK_H / 2f, Theme.TRACK);
         float fw = Math.max(TRACK_H, tw * t);
-        Render2D.shadow(ctx, tx, ty, fw, TRACK_H, TRACK_H / 2f, 5f, Theme.accent(0.25f));
-        Render2D.gradientH(ctx, tx, ty, fw, TRACK_H, TRACK_H / 2f, Theme.accent2(), Theme.accent());
+        Render2D.rect(ctx, tx, ty, fw, TRACK_H, TRACK_H / 2f, Theme.CONTROL);
 
         float k = knobHover.to(h > 0.5f || dragging).get();
         float kx = tx + tw * t, ky = ty + TRACK_H / 2f;
         float r = 3.6f + k * 0.9f;
-        Render2D.shadow(ctx, kx - r, ky - r, r * 2, r * 2, r, 4f + k * 3f, Theme.accent(0.35f + k * 0.25f));
+        Render2D.shadow(ctx, kx - r, ky - r, r * 2, r * 2, r, 4f + k * 3f, Theme.control(0.20f + k * 0.20f));
         Render2D.circle(ctx, kx, ky, r, 0xFFFFFFFF);
-        Render2D.circle(ctx, kx, ky, r * 0.42f, Theme.accent());
+        Render2D.circle(ctx, kx, ky, r * 0.42f, 0xFF252525);
     }
 
     @Override

@@ -17,10 +17,14 @@ public final class Pipelines {
             .add("UV0", VertexFormatElement.UV0)
             .add("UV1", VertexFormatElement.UV1)
             .add("UV2", VertexFormatElement.UV2)
+            .add("ShapeParams", VertexFormatElement.LINE_WIDTH)
             .build();
 
     public static final RenderPipeline ROUND_RECT = shape("round_rect", false);
     public static final RenderPipeline ROUND_SHADOW = shape("round_shadow", false);
+    public static final RenderPipeline RADIAL = shape("radial", false);
+    public static final RenderPipeline PORTRAIT = shape("portrait", true);
+    public static final RenderPipeline MONOCHROME = shape("menu_scene", true);
     public static final RenderPipeline BLUR_RECT = shape("blur_rect", true);
 
     private Pipelines() {

@@ -80,7 +80,7 @@ public class ModuleListWidget extends HudWidget {
             if (editing) {
                 HudDraw.glass(ctx, x, y, w, LINE, 4f);
                 Fonts.REGULAR.drawCentered(ctx, binds ? "Нет активных биндов" : "Нет модулей",
-                        x + 7f, y + LINE / 2f, SIZE, Theme.TEXT_MUTE);
+                         x + HudDraw.PAD_X, y + LINE / 2f, SIZE, HudDraw.LABEL);
             }
             return;
         }
@@ -91,7 +91,7 @@ public class ModuleListWidget extends HudWidget {
             Module module = visible.get(i);
             float a = Anim.easeOutCubic(anims.get(module).get());
             float lw = lineWidth(module);
-            float lx = right ? x + w - lw + (1f - a) * (lw + 10f) : x - (1f - a) * (lw + 10f);
+            float lx = right ? x + w - lw + (1f - a) * 7f : x - (1f - a) * 7f;
             float ly = alignBottom() ? yy - LINE : yy;
             int accent = Colors.lerp(Theme.accent(), Theme.accent2(), visible.size() <= 1 ? 0f : i / (float) (visible.size() - 1));
 
@@ -101,12 +101,12 @@ public class ModuleListWidget extends HudWidget {
             if (glow.get()) Render2D.shadow(ctx, bx, ly + 3f, 1.5f, LINE - 6f, 0.75f, 5f, Colors.withAlpha(accent, 0.6f));
             Render2D.rect(ctx, bx, ly + 3f, 1.5f, LINE - 6f, 0.75f, accent);
             float tx = right ? lx + 6f : lx + 8f;
-            float nameWidth = Fonts.REGULAR.drawCentered(ctx, module.getName(), tx, ly + LINE / 2f, SIZE, Theme.TEXT);
+            float nameWidth = Fonts.REGULAR.drawCentered(ctx, module.getName(), tx, ly + LINE / 2f, SIZE, HudDraw.TEXT);
             if (binds) {
                 String key = BindComponent.keyName(module.getKey());
                 float keyWidth = Fonts.SEMIBOLD.width(key, SIZE);
                 Render2D.rect(ctx, tx + nameWidth + 4f, ly + 2f, keyWidth + 6f, LINE - 4f, 3f, Theme.TRACK);
-                Fonts.SEMIBOLD.drawCentered(ctx, key, tx + nameWidth + 7f, ly + LINE / 2f, SIZE, Theme.TEXT_DIM);
+                 Fonts.SEMIBOLD.drawCentered(ctx, key, tx + nameWidth + 7f, ly + LINE / 2f, SIZE, HudDraw.LABEL);
             }
 
             float step = (LINE + GAP) * a;

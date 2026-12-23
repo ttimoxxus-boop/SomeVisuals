@@ -102,13 +102,17 @@ public final class HudManager {
                 captured = true;
             }
             if (!HudEditor.isDragging(widget)) widget.place(sw, sh);
-            Render2D.setPixelScale(guiScale * widget.scale);
+            float scale = widget.renderScale();
+            Render2D.setPixelScale(guiScale * scale);
             ctx.getMatrices().pushMatrix();
-            ctx.getMatrices().translate(widget.x, widget.y);
-            ctx.getMatrices().scale(widget.scale, widget.scale);
-            ctx.getMatrices().translate(-widget.x, -widget.y);
-            widget.draw(ctx, editing);
-            ctx.getMatrices().popMatrix();
+            try {
+                ctx.getMatrices().translate(widget.x, widget.y);
+                ctx.getMatrices().scale(scale, scale);
+                ctx.getMatrices().translate(-widget.x, -widget.y);
+                widget.draw(ctx, editing);
+            } finally {
+                ctx.getMatrices().popMatrix();
+            }
         }
         Render2D.setPixelScale(guiScale);
         Render2D.setAlpha(1f);

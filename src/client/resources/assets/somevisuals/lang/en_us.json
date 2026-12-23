@@ -1,6 +1,16 @@
 {
   "menu.somevisuals.original": "Original menu",
   "menu.somevisuals.subtitle": "Make Minecraft your own",
+  "menu.somevisuals.worldCount": "Worlds: %s",
+  "menu.somevisuals.serverCount": "Servers: %s",
+  "menu.somevisuals.about": "About",
+  "menu.somevisuals.about.title": "About",
+  "menu.somevisuals.about.version": "version %s · beta",
+  "menu.somevisuals.about.creator": "This mod was created by one person.",
+  "menu.somevisuals.about.beta": "The project is still in beta: bugs and unfinished features are possible.",
+  "menu.somevisuals.about.thanks": "Thanks for using Some Visuals!",
+  "menu.somevisuals.about.ai": "AI helped with development.",
+  "menu.somevisuals.about.back": "Back",
   "key.somevisuals.clickgui": "Click GUI",
   "key.category.somevisuals.main": "SomeVisuals"
 }

@@ -15,8 +15,20 @@ abstract class SkyTintMixin {
     @Inject(method = "renderTopSky", at = @At("RETURN"))
     private void somevisuals$nebula(int color, CallbackInfo ci) { AtmosphereSky.draw(); }
 
+    @Inject(method = "renderGlowingSky", at = @At("HEAD"), cancellable = true)
+    private void somevisuals$hideVanillaHorizonGlow(net.minecraft.client.util.math.MatrixStack matrices,
+                                                    float angle, int color, CallbackInfo ci) {
+        var atmosphere = ModuleManager.ATMOSPHERE;
+        if (atmosphere.active() && atmosphere.customSky.get()) ci.cancel();
+    }
+
     @ModifyVariable(method = "renderSun", at = @At("HEAD"), argsOnly = true)
-    private float somevisuals$sun(float opacity) { return opacity * (1 - AtmosphereSky.sun()); }
+    private float somevisuals$sun(float opacity) {
+        return ModuleManager.ATMOSPHERE.sun.get() ? opacity * (1 - AtmosphereSky.opacity()) : opacity;
+    }
+
+    @ModifyVariable(method = "renderMoon", at = @At("HEAD"), argsOnly = true)
+    private float somevisuals$moon(float opacity) { return opacity * (1 - AtmosphereSky.opacity()); }
 
     @ModifyVariable(method = "renderTopSky", at = @At("HEAD"), argsOnly = true)
     private int somevisuals$sky(int base) {

@@ -7,13 +7,14 @@ import com.somevisuals.client.module.ModuleManager;
 import com.somevisuals.client.render.Render2D;
 import com.somevisuals.client.render.font.Fonts;
 import com.somevisuals.client.utility.StreamerPrivacy;
+import com.somevisuals.client.util.Anim;
+import com.somevisuals.client.util.Colors;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.entity.projectile.ProjectileEntity;
 import net.minecraft.entity.projectile.thrown.EnderPearlEntity;
 import net.minecraft.entity.projectile.thrown.SplashPotionEntity;
@@ -32,7 +33,7 @@ public final class TargetHudWidget extends HudWidget {
 
     private LivingEntity target;
     private long lastHitMs, lastFrameNs, throwUntil;
-    private float openAnim, animatedHp;
+    private float openAnim, animatedHp, damageHp;
     private int lastSwingTick = -1;
     private Action thrown;
 
@@ -51,7 +52,7 @@ public final class TargetHudWidget extends HudWidget {
         if (target != entity) {
             if (target == null) lastFrameNs = System.nanoTime();
             target = entity;
-            animatedHp = Math.max(0, entity.getHealth());
+            damageHp = animatedHp = Math.max(0, entity.getHealth());
             thrown = null;
             throwUntil = 0;
             lastSwingTick = -1;
@@ -100,8 +101,8 @@ public final class TargetHudWidget extends HudWidget {
 
     @Override protected void layout(boolean editing) {
         boolean compact = ModuleManager.TARGET_HUD_STYLE.is("Компактный");
-        w = compact ? 130 : 145;
-        h = compact ? 33 : 78;
+        w = compact ? 126 : 144;
+        h = compact ? 34 : ModuleManager.TARGET_HUD_STYLE.is("Карточка") ? 46 : 61;
         long nowNs = System.nanoTime();
         float dt = Math.min((nowNs - lastFrameNs) / 1_000_000_000f, .05f);
         lastFrameNs = nowNs;
@@ -115,7 +116,9 @@ public final class TargetHudWidget extends HudWidget {
                 return;
             }
         }
-        animatedHp += (Math.max(0, target.getHealth()) - animatedHp) * (1f - (float) Math.exp(-dt * 12));
+        float hp = Math.max(0, target.getHealth());
+        animatedHp = Anim.damp(animatedHp, hp, 23, dt);
+        damageHp = Math.max(animatedHp, Anim.damp(damageHp, hp, 4, dt));
     }
 
     private float visibility() { return openAnim * openAnim * (3f - 2f * openAnim); }
@@ -140,73 +143,54 @@ public final class TargetHudWidget extends HudWidget {
         matrices.translate(-x - w / 2, -y - h / 2);
         Render2D.setAlpha(oldAlpha * vis);
         try {
-            if (ModuleManager.TARGET_HUD_STYLE.is("Компактный")) drawCompact(ctx, entity, editing);
-            else drawCard(ctx, entity, editing, vis);
+            drawCard(ctx, entity, editing, vis);
         } finally {
             Render2D.setAlpha(oldAlpha);
             matrices.popMatrix();
         }
     }
 
-    private void drawCompact(DrawContext ctx, LivingEntity entity, boolean editing) {
-        HudDraw.glass(ctx, x, y, w, h, 6);
-        Render2D.rect(ctx, x + 7, y + 5, 16, 16, 4, Theme.TRACK);
-        HudDraw.head(ctx, entity, x + 8, y + 6, 14);
-        String name = entity.getName().getString();
-        if (entity instanceof PlayerEntity) name = StreamerPrivacy.name(name);
-        String hp = Math.round(Math.max(0, entity.getHealth())) + " HP";
-        float hpWidth = Fonts.SEMIBOLD.width(hp, readableSize(7));
-        text(ctx, Fonts.SEMIBOLD.trim(name, readableSize(7.5f), w - 39 - hpWidth), 28, 13, 7.5f, Theme.TEXT);
-        text(ctx, hp, w - 7 - hpWidth, 13, 7, Theme.accent());
-        float bar = w - 14;
-        float filled = bar * Math.clamp((editing ? entity.getHealth() : animatedHp) / Math.max(1, entity.getMaxHealth()), 0, 1);
-        Render2D.rect(ctx, x + 7, y + 25, bar, 3, 1.5f, Theme.TRACK);
-        if (filled > 0) Render2D.gradientH(ctx, x + 7, y + 25, filled, 3, 1.5f, Theme.accent(), Theme.accent2());
-    }
-
     private void drawCard(DrawContext ctx, LivingEntity entity, boolean editing, float vis) {
-        HudDraw.glass(ctx, x, y, w, h, 7);
-        Render2D.rect(ctx, x + 6, y + 8, 31, 31, 5, Theme.TRACK);
-        if (entity instanceof AbstractClientPlayerEntity) {
-            HudDraw.head(ctx, entity, x + 8, y + 10, 27);
-        } else if (vis > .12f) {
-            float inset = 13.5f * (1 - vis);
-            HudDraw.head(ctx, entity, x + 8 + inset, y + 10 + inset, 27 * vis);
-        }
+        float left = HudDraw.PAD_X, right = w - left, content = left + 31;
+        HudDraw.card(ctx, x, y, w, h, HudDraw.RADIUS);
+        HudDraw.inset(ctx, x + left, y + HudDraw.PAD_Y, 24, 24, 5);
+        if (vis > .12f) HudDraw.head(ctx, entity, x + left, y + HudDraw.PAD_Y, 24);
         String name = entity.getName().getString();
         if (entity instanceof PlayerEntity) name = StreamerPrivacy.name(name);
-        String distance = String.format(Locale.ROOT, "%.1f м", Math.sqrt(MinecraftClient.getInstance().player.squaredDistanceTo(entity)));
-        float distanceWidth = Fonts.SEMIBOLD.width(distance, readableSize(7.2f));
-        text(ctx, Fonts.SEMIBOLD.trim(name, readableSize(8.4f), w - 53 - distanceWidth), 43, 11, 8.4f, Theme.TEXT);
-        text(ctx, distance, w - 6 - distanceWidth, 11, 7.2f, Theme.TEXT_DIM);
-
         float hp = Math.max(0, entity.getHealth()), maxHp = Math.max(1, entity.getMaxHealth());
-        float absorption = Math.max(0, entity.getAbsorptionAmount());
-        String health = String.format(Locale.ROOT, "%.1f / %.1f", hp, maxHp);
-        text(ctx, health, 43, 23, 6.3f, Theme.TEXT_DIM);
+        text(ctx, Fonts.SEMIBOLD.trim(name, readableSize(8), right - content), content, 10, 8, HudDraw.TEXT);
+        text(ctx, String.format(Locale.ROOT, "%.1f / %.0f HP", hp, maxHp), content, 20, 6, HudDraw.LABEL);
+        float absorption = Math.clamp(entity.getAbsorptionAmount(), 0, maxHp);
         if (absorption > 0) {
-            String gold = String.format(Locale.ROOT, "+ %.1f ❤", absorption);
-            float badge = Fonts.SEMIBOLD.width(gold, 6.3f) + 8;
-            Render2D.rect(ctx, x + w - 7 - badge, y + 17.5f, badge, 11, 3, 0x32FFCF65);
-            text(ctx, gold, w - 3 - badge, 23, 6.3f, GOLD);
+            String bonus = "+" + Math.round(absorption);
+            text(ctx, bonus, right - Fonts.SEMIBOLD.width(bonus, readableSize(6)), 20, 6, GOLD);
         }
+        float bar = right - content, cap = maxHp + absorption;
+        float fill = bar * Math.clamp((editing ? hp : animatedHp) / cap, 0, 1);
+        float trail = bar * Math.clamp((editing ? hp : damageHp) / cap, 0, 1);
+        float bonus = Math.min(bar - fill, bar * absorption / cap);
+        Render2D.rect(ctx, x + content, y + 25, bar, 4, 2, HudDraw.TRACK);
+        if (trail - fill > .1f) Render2D.rect(ctx, x + content, y + 25, trail, 4, 2, Colors.fade(0xFFFF827A, .65f));
+        if (fill > 0) Render2D.rect(ctx, x + content, y + 25, fill, 4, 2, Theme.accent());
+        if (bonus > 0) Render2D.rect(ctx, x + content + fill, y + 25, bonus, 4, 2, GOLD);
 
-        float bar = w - 50;
-        float denominator = maxHp + Math.min(absorption, maxHp);
-        float filled = bar * Math.clamp((editing ? hp : animatedHp) / denominator, 0, 1);
-        float goldWidth = Math.min(bar - filled, bar * absorption / denominator);
-        Render2D.rect(ctx, x + 43, y + 32, bar, 5, 2, Theme.TRACK);
-        if (filled > 0) Render2D.gradientH(ctx, x + 43, y + 32, filled, 5, 2, Theme.accent(), Theme.accent2());
-        if (goldWidth > 0) Render2D.rect(ctx, x + 43 + filled, y + 32, goldWidth, 5, 2, GOLD);
-
-        Action status = action(entity, editing);
-        Render2D.rect(ctx, x + 6, y + 44, w - 12, 13, 4, Theme.TRACK);
-        if (!status.stack.isEmpty() && vis > .12f) HudDraw.item(ctx, status.stack, x + 9, y + 45, 11 * vis);
-        text(ctx, status.label, status.stack.isEmpty() ? 10 : 23, 50.5f, 6.3f, Theme.TEXT_DIM);
-        for (int i = 0; i < SLOTS.length; i++) {
-            float slotX = x + 7 + i * 14;
-            Render2D.rect(ctx, slotX, y + 61, 12, 12, 3, Theme.TRACK);
-            if (vis > .12f) HudDraw.item(ctx, entity.getEquippedStack(SLOTS[i]), slotX + 1, y + 62, 10 * vis);
+        if (h <= 34) return;
+        for (int i = 2; i < SLOTS.length; i++) {
+            float slot = left + (i - 2) * 13;
+            HudDraw.inset(ctx, x + slot, y + 33, 11, 9, 2);
+            if (vis > .12f) HudDraw.item(ctx, entity.getEquippedStack(SLOTS[i]), x + slot + 1, y + 33, 9);
+        }
+        ItemStack held = entity.getOffHandStack().isOf(Items.TOTEM_OF_UNDYING) ? entity.getOffHandStack() : entity.getMainHandStack();
+        if (held.isOf(Items.TOTEM_OF_UNDYING)) {
+            if (vis > .12f) HudDraw.item(ctx, held, x + left + 53, y + 33, 9);
+            text(ctx, "×" + held.getCount(), left + 63, 37.5f, 6, GOLD);
+        }
+        if (h > 46) {
+            Action status = action(entity, editing);
+            if (!status.stack.isEmpty() && vis > .12f) HudDraw.item(ctx, status.stack, x + left, y + 47, 9);
+            text(ctx, status.label, left + (status.stack.isEmpty() ? 0 : 13), 51.5f, 6.5f, HudDraw.LABEL);
+            String distance = String.format(Locale.ROOT, "%.1f м", Math.sqrt(MinecraftClient.getInstance().player.squaredDistanceTo(entity)));
+            text(ctx, distance, right - Fonts.SEMIBOLD.width(distance, readableSize(6.5f)), 51.5f, 6.5f, HudDraw.LABEL);
         }
     }
 

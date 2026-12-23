@@ -19,7 +19,8 @@ abstract class LightTintMixin {
         var world = ModuleManager.CUSTOM_WORLD;
         float gamma = world.active() && world.overrideLight.get() ? world.light.get() : -1;
         boolean noDarkness = ModuleManager.TWEAKS.active() && ModuleManager.TWEAKS.darkness.get();
-        int tint = ModuleManager.ATMOSPHERE.active() ? ModuleManager.ATMOSPHERE.worldTint.get() : 0;
+        var atmosphere = ModuleManager.ATMOSPHERE;
+        int tint = atmosphere.active() && atmosphere.tintLighting.get() ? atmosphere.worldTint.get() : 0;
         if (value != somevisuals$previous || gamma != somevisuals$gamma || noDarkness != somevisuals$noDarkness || tint != somevisuals$worldTint) dirty = true;
         somevisuals$worldTint = tint;
         somevisuals$noDarkness = noDarkness;

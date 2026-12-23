@@ -40,8 +40,8 @@ final class AccountSwitcherScreen extends Screen {
         }
         int count = Math.min(Math.max(1, profiles.size()), Math.clamp((height - 123) / 20, 1, 5));
         panelHeight = 113 + count * 20;
-        x = (width - panelWidth) / 2;
-        y = Math.max(4, (height - panelHeight) / 2);
+        x = Math.max(8, width - MenuBackdrop.gutter(width) - panelWidth);
+        y = Math.max(4, Math.min(height - panelHeight - 4, height / 10));
         int left = x + 8, inner = panelWidth - 16;
         name = addDrawableChild(new NameField(textRenderer, left, y + 34, inner));
         name.setMaxLength(16);
@@ -98,12 +98,19 @@ final class AccountSwitcherScreen extends Screen {
 
     @Override public void renderBackground(DrawContext ctx, int mx, int my, float delta) {}
 
+    @Override public boolean mouseClicked(Click click, boolean doubled) {
+        if (click.button() == 0 && (click.x() < x || click.x() >= x + panelWidth
+                || click.y() < y || click.y() >= y + panelHeight) && AnsiNightSky.click(click.x(), click.y())) return true;
+        return super.mouseClicked(click, doubled);
+    }
+
     @Override public void render(DrawContext ctx, int mx, int my, float delta) {
         Render2D.setPixelScale(client.getWindow().getScaleFactor());
         Render2D.setAlpha(1);
-        MenuBackdrop.draw(ctx, client, width, height, openedAt);
-        Render2D.rect(ctx, x, y, panelWidth, panelHeight, 8, Theme.interfaceSurface(Theme.SURFACE_RAISED));
-        Render2D.outline(ctx, x, y, panelWidth, panelHeight, 8, 1, Theme.accent(.45f));
+        AnsiNightSky.draw(ctx, width, height, mx, my, openedAt);
+        Render2D.shadow(ctx, x, y, panelWidth, panelHeight, 9, 12, 0x74000000);
+        Render2D.rect(ctx, x, y, panelWidth, panelHeight, 9, 0xF00B0B0B);
+        Render2D.outline(ctx, x, y, panelWidth, panelHeight, 9, .7f, 0x24FFFFFF);
         Fonts.SEMIBOLD.drawCentered(ctx, "Account Switcher", x + 8, y + 11, 8, Theme.TEXT);
         String current = client.getSession().getUsername() + (LocalAccounts.selected() == null ? " · лаунчер" : " · локальный профиль");
         Fonts.REGULAR.drawCentered(ctx, current, x + 8, y + 24, 6.3f, Theme.TEXT_DIM);
@@ -175,8 +182,8 @@ final class AccountSwitcherScreen extends Screen {
         @Override public void renderWidget(DrawContext ctx, int mx, int my, float delta) {
             int x = getX(), y = getY(), width = getWidth(), height = getHeight();
             boolean focused = isFocused();
-            Render2D.rect(ctx, x, y, width, height, 5, Theme.interfaceSurface(focused ? 0xFF202C3B : 0xFF161E2A));
-            Render2D.outline(ctx, x, y, width, height, 5, .7f, focused ? Theme.accent(.72f) : 0x348CA3BB);
+            Render2D.rect(ctx, x, y, width, height, 5, focused ? 0xFF303030 : 0xFF232323);
+            Render2D.outline(ctx, x, y, width, height, 5, .7f, focused ? 0x9FFFFFFF : 0x24FFFFFF);
             if (isHovered()) ctx.setCursor(StandardCursors.IBEAM);
             if (width <= PAD * 2) return;
             ctx.enableScissor(x + PAD, y + 1, x + width - PAD, y + height - 1);

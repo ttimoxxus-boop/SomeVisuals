@@ -103,7 +103,6 @@ public final class Config {
             hud.add(widget.id, w);
         }
         root.add("hud", hud);
-        root.add("inventoryLayout", com.somevisuals.client.utility.InventoryLayout.save());
         root.add("friends", com.somevisuals.client.utility.FriendManager.save());
         return root;
     }
@@ -155,7 +154,6 @@ public final class Config {
                 }
             }
             readSettings(ModuleManager.COLORS.getSettings(), object(root, "themeColors"));
-            com.somevisuals.client.utility.InventoryLayout.load(root.get("inventoryLayout"));
             com.somevisuals.client.utility.FriendManager.load(root.get("friends"));
             JsonObject modules = object(root, "modules");
             if (modules != null) {
@@ -235,11 +233,31 @@ public final class Config {
         if (in == null) return;
         for (Setting<?> setting : settings) {
             JsonElement e = in.get(setting.getName());
+            if (e == null && setting == ModuleManager.HAND_ANIMATIONS.noEquipReset && in.has("Покачивание при смене предмета")) {
+                try {
+                    ModuleManager.HAND_ANIMATIONS.noEquipReset.set(!in.get("Покачивание при смене предмета").getAsBoolean());
+                } catch (IllegalStateException | UnsupportedOperationException ignored) {}
+                continue;
+            }
             if (e == null) {
                 if (setting == ModuleManager.HUD.inventory) e = in.get("InventoryPreview");
                 if (setting == ModuleManager.HUD.watermark) e = in.get("Ватермарка");
                 if (setting == ModuleManager.HUD.armorHud) e = in.get("Броня");
+                if (setting == ModuleManager.HAND_ANIMATIONS.mode) e = in.get("Стиль");
+                if (setting == ModuleManager.HUD.cooldowns) e = in.get("CooldownsWidget");
+                if (setting == ModuleManager.ATMOSPHERE.sun) {
+                    e = in.get("Кастомные солнце и луна");
+                    if (e == null) e = in.get("Скрыть солнце");
+                }
                 if (setting == ModuleManager.PARTICLES.ambient) e = in.get("Вокруг игрока");
+            }
+            if (e == null && setting == ModuleManager.ATMOSPHERE.fog && in.has("Убрать туман")) {
+                try {
+                    ModuleManager.ATMOSPHERE.fog.set(in.get("Убрать туман").getAsBoolean()
+                            ? com.somevisuals.client.module.visual.Visuals.Atmosphere.NO_FOG
+                            : com.somevisuals.client.module.visual.Visuals.Atmosphere.VANILLA_FOG);
+                } catch (IllegalStateException | UnsupportedOperationException ignored) {}
+                continue;
             }
             if (e == null) continue;
             try {
@@ -247,13 +265,17 @@ public final class Config {
                     case BooleanSetting b -> b.set(e.getAsBoolean());
                     case NumberSetting n -> n.set(e.getAsFloat());
                     case ModeSetting m -> {
-                        String value = e.getAsString();
-                        if (m == ModuleManager.TARGET_ESP.mode) value = switch (value) {
-                            case "Box" -> "Cube";
-                            case "Orbit", "Pulsing" -> "Ghost";
-                            case "Helix", "Crown" -> "Crystals";
-                            default -> value;
-                        };
+                          String value = e.getAsString();
+                          if (m == ModuleManager.TRAILS.trailStyle && value.equals("Призма")) value = "Лента";
+                          if (m == ModuleManager.ATMOSPHERE.fog && value.equals("Кастомный")) {
+                              value = com.somevisuals.client.module.visual.Visuals.Atmosphere.VANILLA_FOG;
+                          }
+                         if (m == ModuleManager.HAND_ANIMATIONS.mode) value = switch (value) {
+                              case "Spin", "SideSpin", "Twirl" -> "Spin";
+                              default -> "Bonk";
+                         };
+                          if (m == ModuleManager.PARTICLES.shape) value =
+                                  com.somevisuals.client.module.visual.Visuals.Particles.Shape.migrateLabel(value);
                         if (m == ModuleManager.ITEM_SWAP_MODE) value = switch (value) {
                             case "Голова ↔ Тотем" -> "Сфера ↔ Талик";
                             case "Два тотема" -> "Два талика";

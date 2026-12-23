@@ -24,11 +24,14 @@ public final class Theme {
         }
     }
 
-    public static final int SURFACE_RAISED = 0xFF1E1F27;
-    public static final int TRACK = 0xFF23242C;
-    public static final int TEXT = 0xFFE9EAF1;
-    public static final int TEXT_DIM = 0xFF8D8F9B;
-    public static final int TEXT_MUTE = 0xFF555762;
+    public static final int SURFACE_RAISED = 0xFF252525;
+    public static final int TRACK = 0xFF2C2C2C;
+    public static final int TEXT = 0xFFF0F0F0;
+    public static final int TEXT_DIM = 0xFFAAAAAA;
+    public static final int TEXT_MUTE = 0xFF858585;
+    public static final int CONTROL = 0xFFE2E2E2;
+
+    public static int control(float alpha) { return Colors.fade(CONTROL, alpha); }
 
     private static Accent current = Accent.PERIWINKLE;
     private static int fromPrimary = current.primary;

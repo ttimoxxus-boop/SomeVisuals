@@ -1,7 +1,10 @@
 package com.somevisuals.client.render;
 
 import com.somevisuals.client.util.Colors;
+import com.somevisuals.client.util.Anim;
+import com.somevisuals.client.module.visual.Visuals.Particles.Shape;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.world.ClientWorld;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.math.BlockPos;
@@ -19,6 +22,10 @@ final class Sparks {
     private boolean critical;
     private boolean ambient;
     private boolean comet;
+    private boolean snow;
+    private boolean falling, dust;
+    private double spin;
+    private Shape variant;
 
     static void spawn(Vec3d center, int count, boolean crit) {
         for (int i = 0; i < count; i++) {
@@ -38,10 +45,15 @@ final class Sparks {
         p.x = p.previousX = position.x;
         p.y = p.previousY = position.y;
         p.z = p.previousZ = position.z;
-        p.life = p.duration = duration;
+        p.life = p.duration = Math.max(1, Math.round(duration * PARTICLES.lifetime.get() / 100));
         p.ambient = ambient;
         p.critical = critical;
         p.comet = false;
+        p.snow = false;
+        p.falling = p.dust = false;
+        p.spin = random.nextDouble() * Math.TAU;
+        int variant = random.nextInt(Shape.MIX.ordinal() - 1);
+        p.variant = Shape.byIndex(variant < Shape.COMET.ordinal() ? variant : variant + 1);
         return p;
     }
 
@@ -58,18 +70,36 @@ final class Sparks {
             p.previousZ = p.z;
             p.life--;
             p.x += p.vx; p.y += p.vy; p.z += p.vz;
-            if (!p.ambient) {
+            if (p.snow || p.falling || p.dust) {
+                var block = BlockPos.ofFloored(p.x, p.y, p.z);
+                if (world.getBlockState(block).isSolidBlock(world, block)) {
+                    if (p.snow || p.dust || p.vy >= -.018) { p.life = -1; continue; }
+                    p.x = p.previousX; p.y = p.previousY; p.z = p.previousZ;
+                    p.vy *= -PARTICLES.bounce.get() / 100;
+                    p.vx *= .68; p.vz *= .68;
+                    if (p.vy < .015) p.life = Math.min(7, p.life);
+                }
+            }
+            if (p.falling) p.vy = Math.max(-.55, p.vy - Math.max(.012, gravity));
+            else if (!p.ambient) {
                 p.vx *= .92; p.vz *= .92; p.vy = p.vy * .92 - gravity;
             }
         }
-        boolean comets = PARTICLES.shape.is("Комета");
+        boolean comets = PARTICLES.shape.is(Shape.COMET.label);
+        if (PARTICLES.motion.is("Снег")) {
+            if (PARTICLES.active() && PARTICLES.ambient.get()) spawnSnow(client);
+            return;
+        }
         if (PARTICLES.active() && PARTICLES.ambient.get() && !comets && client.player.age % 3 == 0) {
             double radius = PARTICLES.radius.get();
             Vec3d center = client.player.getBoundingBox().getCenter();
             for (int i = 0; i < Math.max(1, PARTICLES.count.get().intValue() / 4); i++) {
                 double angle = random.nextDouble() * 2 * Math.PI;
                 double distance = Math.sqrt(2.25 + random.nextDouble() * (radius * radius - 2.25));
-                Vec3d position = center.add(Math.cos(angle) * distance, (random.nextDouble() - .5) * 5,
+                boolean falling = PARTICLES.floorMode(), dust = PARTICLES.dustMode();
+                double height = falling ? random.nextDouble(.35, 1) * PARTICLES.spawnHeight.get()
+                        : dust ? random.nextDouble(-.87, -.57) : (random.nextDouble() - .5) * 5;
+                Vec3d position = center.add(Math.cos(angle) * distance, height,
                         Math.sin(angle) * distance);
                 if (!world.getBlockState(BlockPos.ofFloored(position)).isAir()) continue;
                 var p = create(position, random.nextInt(45, 85), true, false);
@@ -77,7 +107,8 @@ final class Sparks {
                 double speed = PARTICLES.speed.get() * random.nextDouble(.12, .32);
                 p.vx = Math.cos(heading) * speed;
                 p.vz = Math.sin(heading) * speed;
-                p.vy = random.nextDouble(-.45, .45) * speed;
+                p.falling = falling; p.dust = dust;
+                p.vy = falling ? -.03 : dust ? .006 : random.nextDouble(-.45, .45) * speed;
             }
         }
         if (PARTICLES.active() && PARTICLES.ambient.get() && comets && client.player.age % 17 == 0) {
@@ -92,30 +123,73 @@ final class Sparks {
         }
     }
 
-    static void draw(WorldDecor batch, float delta) {
-        String shape = PARTICLES.shape.get();
-        float size = PARTICLES.size.get();
+    private static void spawnSnow(MinecraftClient client) {
+        double radius = PARTICLES.radius.get();
+        double speed = PARTICLES.speed.get();
+        Vec3d center = client.player.getEntityPos();
+        for (int i = 0; i < Math.max(1, PARTICLES.count.get().intValue() / 4); i++) {
+            double angle = random.nextDouble() * Math.TAU;
+            double distance = Math.sqrt(random.nextDouble()) * radius;
+            Vec3d point = center.add(Math.cos(angle) * distance,
+                    random.nextDouble(.45, 1) * PARTICLES.spawnHeight.get(), Math.sin(angle) * distance);
+            if (!world.getBlockState(BlockPos.ofFloored(point)).isAir()) continue;
+            var p = create(point, random.nextInt(90, 150), true, false);
+            p.snow = true;
+            p.vx = random.nextDouble(-.18, .18) * speed;
+            p.vy = -(.025 + speed * random.nextDouble(.28, .55));
+            p.vz = random.nextDouble(-.18, .18) * speed;
+        }
+    }
+
+    static void drawSoft(WorldDecor batch, VertexConsumer out, float delta) {
+        if (!PARTICLES.active()) return;
+        float base = PARTICLES.size.get();
         int tint = PARTICLES.tint.get();
-        for (var p : pool) if (p != null && p.life >= 0) {
-            Vec3d pos = new Vec3d(p.previousX + (p.x - p.previousX) * delta,
-                    p.previousY + (p.y - p.previousY) * delta,
-                    p.previousZ + (p.z - p.previousZ) * delta).subtract(batch.camera());
+        Shape shape = Shape.fromLabel(PARTICLES.shape.get());
+        for (var p : pool) {
+            if (p == null || p.life < 0 || p.ambient && !PARTICLES.ambient.get()
+                    || p.snow && !PARTICLES.motion.is("Снег")) continue;
+            Vec3d pos = p.position(delta).subtract(batch.camera());
             if (pos.lengthSquared() > 1024) continue;
-            float age = Math.clamp((p.duration - p.life - 1 + delta) / p.duration, 0, 1);
-            float fade = smooth(age / (p.ambient ? .18f : .08f)) * smooth((1 - age) / .42f);
-            double s = size * (p.ambient ? .55 + .45 * fade : Math.sqrt(1 - age)) * (p.critical ? 1.4 : 1);
+            float age = p.age(delta), fade = p.fade(age);
+            double size = p.size(base, age, fade);
+            int color = p.snow ? 0xFFF4FAFF : p.comet ? 0xFFE8DCFF
+                    : PARTICLES.dualTint.get() ? Colors.lerp(tint, PARTICLES.endTint.get(), smooth(age)) : tint;
+            if (p.snow) {
+                double drift = (p.duration - p.life + delta) * .075 + p.duration;
+                pos = pos.add(Math.sin(drift) * .13, 0, Math.cos(drift) * .13);
+                fade *= (float) (.72 + .28 * Math.sin(drift * 2));
+                size *= .65 + (p.duration % 7) * .14;
+            }
+            if (p.critical) color = Colors.lerp(color, color | 0xFFFFFF, .45f);
+            double spin = p.spin + age * (p.ambient ? 1.4 : 4) * PARTICLES.rotation.get();
+            Shape visual = p.snow ? Shape.FROST : p.comet ? Shape.COMET : shape == Shape.MIX ? p.variant : shape;
+            Render3D.particleSprite(out, batch.matrix(), pos, batch.right(), batch.up(), size * (p.comet ? 2.8 : 2.3),
+                    spin, visual.ordinal(), age, Colors.fade(color, fade * .84f));
             if (p.comet) {
                 Vec3d velocity = new Vec3d(p.vx, p.vy, p.vz);
-                batch.line(pos.subtract(velocity.multiply(4)), pos, s * .7, tint & 0xFFFFFF, Colors.fade(tint, fade));
-                batch.particle(pos, s * 1.5, "Искра", Colors.fade(0xFFE8DCFF, fade));
-                for (int i = 1; i <= 10; i++) {
-                    double trail = i * .54;
-                    Vec3d point = pos.subtract(velocity.multiply(trail))
-                            .add(Math.sin(i * 2.4 + p.vx * 31) * trail * .05, 0, Math.cos(i * 2.4) * trail * .06);
-                    batch.particle(point, s * (1 - i * .073), "Ромб", Colors.fade(tint, fade * (1 - i / 11f)));
+                for (int i = 1; i <= 8; i++) {
+                    Vec3d point = pos.subtract(velocity.multiply(i * .49));
+                    Render3D.halo(out, batch.matrix(), point, batch.right(), batch.up(), size * (1.7 - i * .14), Colors.fade(tint, fade * (1 - i / 9f) * .6f));
                 }
-            } else batch.particle(pos, s, "Комета".equals(shape) ? "Искра" : shape, Colors.fade(tint, fade));
+            }
         }
+    }
+
+    private Vec3d position(float delta) {
+        return new Vec3d(Anim.lerp(previousX, x, delta), Anim.lerp(previousY, y, delta), Anim.lerp(previousZ, z, delta));
+    }
+
+    private float age(float delta) {
+        return Anim.advance((duration - life - 1f) / duration, delta, duration);
+    }
+
+    private float fade(float age) {
+        return smooth(age / (ambient ? .18f : .08f)) * smooth((1 - age) / .42f);
+    }
+
+    private double size(float base, float age, float fade) {
+        return base * (ambient ? .55 + .45 * fade : Math.sqrt(1 - age)) * (critical ? 1.4 : 1);
     }
 
     static boolean hasParticles() {

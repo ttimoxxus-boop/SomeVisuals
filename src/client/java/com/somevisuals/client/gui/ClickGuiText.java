@@ -48,7 +48,6 @@ final class ClickGuiText {
             case "Item Overlay" -> "Подсказки предметов";
             case "Hand Chams" -> "Заливка рук";
             case "Skin Chams" -> "Заливка скина";
-            case "Target ESP" -> "Метка цели";
             case "Low HP" -> "Края при низком HP";
             case "Kill Effect" -> "Эффект смерти";
             case "Totem Effect" -> "Эффект тотема";
@@ -56,7 +55,6 @@ final class ClickGuiText {
             case "Kill Sound" -> "Звук убийства";
             case "Trails" -> "Шлейф персонажа";
             case "Armor Color" -> "Цвет брони";
-            case "Shift Tab" -> "Сортировка игроков";
             case "FreeLook" -> "Свободный обзор";
             case "AutoSprint" -> "Автоспринт";
             case "Zoom" -> "Приближение";

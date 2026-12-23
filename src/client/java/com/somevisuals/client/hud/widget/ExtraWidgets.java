@@ -11,9 +11,7 @@ import com.somevisuals.client.render.font.Fonts;
 import com.somevisuals.client.util.Anim;
 import com.somevisuals.client.util.Colors;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.hud.InGameHud;
 import net.minecraft.client.gui.screen.DeathScreen;
 import net.minecraft.client.util.InputUtil;
 import org.lwjgl.glfw.GLFW;
@@ -61,30 +59,34 @@ public final class ExtraWidgets {
             queue.addLast(System.nanoTime());
         }
         @Override protected void layout(boolean editing) {
-            w = 82; h = 74;
+            w = 91; h = 78;
             long cutoff = System.nanoTime() - 1_000_000_000L;
             while (!left.isEmpty() && left.peekFirst() <= cutoff) left.removeFirst();
             while (!right.isEmpty() && right.peekFirst() <= cutoff) right.removeFirst();
         }
         private void key(DrawContext ctx, int index, String name, float dx, float dy, float width, boolean down) {
             float pressed = presses[index].to(down).get();
-            Render2D.rect(ctx, x + dx, y + dy, width, 15, 3, Colors.lerp(0x17FFFFFF, Theme.accent(.72f), pressed));
-            name = Fonts.SEMIBOLD.trim(name, 6.3f, width - 4);
-            text(ctx, name, dx + (width - Fonts.SEMIBOLD.width(name, 6.3f)) / 2, dy + 7.5f, Theme.TEXT);
+            Render2D.rect(ctx, x + dx, y + dy, width, 15, 4, Colors.lerp(HudDraw.TRACK, Theme.accent(.42f), pressed));
+            Render2D.panelBorder(ctx, x + dx, y + dy, width, 15, 4);
+            name = Fonts.SEMIBOLD.trim(name, 6.5f, width - 5);
+            int ink = Colors.lerp(HudDraw.LABEL, HudDraw.TEXT, pressed);
+            Fonts.SEMIBOLD.drawCentered(ctx, name, x + dx + (width - Fonts.SEMIBOLD.width(name, 6.5f)) / 2,
+                    y + dy + 7.5f, 6.5f, ink);
         }
         private String label(net.minecraft.client.option.KeyBinding binding) {
             return BindComponent.keyName(binding.getBoundKeyTranslationKey());
         }
         @Override protected void draw(DrawContext ctx, boolean editing) {
             var o = MinecraftClient.getInstance().options;
-            HudDraw.glass(ctx, x, y, w, h, 6);
-            key(ctx, 0, label(o.forwardKey), 29, 4, 24, o.forwardKey.isPressed());
-            key(ctx, 1, label(o.leftKey), 4, 21, 23, o.leftKey.isPressed());
-            key(ctx, 2, label(o.backKey), 29, 21, 24, o.backKey.isPressed());
-            key(ctx, 3, label(o.rightKey), 55, 21, 23, o.rightKey.isPressed());
-            key(ctx, 4, label(o.jumpKey), 4, 38, 74, o.jumpKey.isPressed());
-            key(ctx, 5, "L " + left.size() + " CPS", 4, 55, 36, o.attackKey.isPressed());
-            key(ctx, 6, "R " + right.size() + " CPS", 42, 55, 36, o.useKey.isPressed());
+            HudDraw.card(ctx, x, y, w, h, 7);
+            key(ctx, 0, label(o.forwardKey), 33, 5, 25, o.forwardKey.isPressed());
+            key(ctx, 1, label(o.leftKey), 5, 22, 25, o.leftKey.isPressed());
+            key(ctx, 2, label(o.backKey), 33, 22, 25, o.backKey.isPressed());
+            key(ctx, 3, label(o.rightKey), 61, 22, 25, o.rightKey.isPressed());
+            key(ctx, 4, label(o.jumpKey), 5, 39, 81, o.jumpKey.isPressed());
+            boolean ru = ModuleManager.CLICK_GUI.russian.get();
+            key(ctx, 5, (ru ? "ЛКМ · " : "LMB · ") + left.size(), 5, 57, 39, o.attackKey.isPressed());
+            key(ctx, 6, (ru ? "ПКМ · " : "RMB · ") + right.size(), 47, 57, 39, o.useKey.isPressed());
         }
     }
 
@@ -111,53 +113,56 @@ public final class ExtraWidgets {
         private final List<StatusEffectInstance> effects = new ArrayList<>();
         private final java.util.Map<net.minecraft.entity.effect.StatusEffect, StatusEffectInstance> retained = new java.util.LinkedHashMap<>();
         private final java.util.Map<net.minecraft.entity.effect.StatusEffect, Anim> alpha = new java.util.HashMap<>();
+        private final java.util.Map<net.minecraft.entity.effect.StatusEffect, Integer> maxDuration = new java.util.HashMap<>();
         private net.minecraft.entity.player.PlayerEntity owner;
         public Potions() { super("potions", ModuleManager.HUD.potions, 0, .25f); }
         @Override protected void layout(boolean editing) {
             var player = MinecraftClient.getInstance().player;
-            if (player != owner) { owner = player; retained.clear(); alpha.clear(); }
+            if (player != owner) { owner = player; retained.clear(); alpha.clear(); maxDuration.clear(); }
             var active = new java.util.HashSet<net.minecraft.entity.effect.StatusEffect>();
             if (player != null) for (var effect : player.getStatusEffects()) {
                 var type = effect.getEffectType().value();
                 active.add(type);
                 retained.put(type, effect);
                 alpha.computeIfAbsent(type, key -> new Anim(12f));
+                maxDuration.merge(type, effect.getDuration(), Math::max);
             }
             retained.keySet().removeIf(type -> {
                 boolean visible = active.contains(type);
                 if (alpha.get(type).to(visible).get() >= .015f || visible) return false;
                 alpha.remove(type);
+                maxDuration.remove(type);
                 return true;
             });
             effects.clear();
             effects.addAll(retained.values());
-             w = 130; h = 17 + 14 * Math.max(1, Math.max(effects.size(), alpha.size()));
+            w = 94; h = 8 + 16 * Math.max(1, effects.size());
         }
         @Override protected boolean hasContent(boolean editing) { return editing || !effects.isEmpty(); }
         @Override protected void draw(DrawContext ctx, boolean editing) {
             if (!hasContent(editing)) return;
-            HudDraw.glass(ctx,x,y,w,h,6);
-            text(ctx, "Эффекты", 7, 8, Theme.accent());
-            Render2D.rect(ctx, x + 6, y + 15, w - 12, .5f, 0, 0x20FFFFFF);
-            if (effects.isEmpty()) text(ctx, "Нет активных эффектов", 7, 23, Theme.TEXT_DIM);
-            int row = 23;
+            HudDraw.card(ctx,x,y,w,h,6);
+            if (effects.isEmpty()) text(ctx, "Нет активных эффектов", HudDraw.PAD_X, 12, HudDraw.LABEL);
+            int row = 12;
              for (var effect : effects) {
                 float fade = alpha.get(effect.getEffectType().value()).get();
                 int seconds = Math.max(0, (effect.getDuration() + 19) / 20);
                 String time = effect.isInfinite() ? "∞" : seconds / 60 + ":" + (seconds % 60 < 10 ? "0" : "") + seconds % 60;
-                boolean blink = !effect.isInfinite() && seconds < 10 && System.currentTimeMillis() % 700 < 350;
+                 boolean harmful = !effect.getEffectType().value().isBeneficial();
+                  int dial = harmful ? 0xFFE99C66 : Theme.accent();
                  float oldAlpha = Render2D.alpha();
                  Render2D.setAlpha(oldAlpha * fade);
-                 ctx.drawGuiTexture(RenderPipelines.GUI_TEXTURED, InGameHud.getEffectTexture(effect.getEffectType()),
-                         Math.round(x + 6), Math.round(y + row - 5), 10, 10, fade * oldAlpha);
+                 float fraction = effect.isInfinite() ? 1f : effect.getDuration() / (float) Math.max(1, maxDuration.get(effect.getEffectType().value()));
+                 HudDraw.dial(ctx, x + 12, y + row, 7, fraction, dial);
+                 Render2D.circle(ctx, x + 12, y + row, 1.6f, dial);
                 float timeWidth = Fonts.SEMIBOLD.width(time, 6.3f);
-                String level = " " + (effect.getAmplifier() + 1);
+                 String level = effect.getAmplifier() == 0 ? "" : effect.getAmplifier() == 1 ? " II" : " " + (effect.getAmplifier() + 1);
                 String label = Fonts.SEMIBOLD.trim(effect.getEffectType().value().getName().getString(), 6.3f,
                         w - 31 - timeWidth - Fonts.SEMIBOLD.width(level, 6.3f));
-                text(ctx, label + level, 20, row, Theme.TEXT);
-                 text(ctx, time, w - 7 - timeWidth, row, blink ? 0xFFFFA3A6 : Theme.TEXT_DIM);
+                  text(ctx, label + level, 23, row, harmful ? 0xFFF3C29C : HudDraw.LABEL);
+                  text(ctx, time, w - HudDraw.PAD_X - timeWidth, row, HudDraw.TEXT);
                  Render2D.setAlpha(oldAlpha);
-                row += 14;
+                 row += 16;
             }
         }
     }
@@ -175,7 +180,7 @@ public final class ExtraWidgets {
             matrices.translate(x + 4, y + 17);
             for (int i = 0; i < 27; i++) {
                 int sx = i % 9 * 16, sy = i / 9 * 16;
-                Render2D.rect(ctx, sx, sy, 15, 15, 3, Theme.TRACK);
+                HudDraw.inset(ctx, sx, sy, 15, 15, 3);
                 ItemStack stack = player.getInventory().getStack(9 + i);
                 if (!stack.isEmpty()) {
                     ctx.drawItem(stack, sx, sy);
@@ -251,8 +256,9 @@ public final class ExtraWidgets {
                     }
                 }
             }
-            w = 126;
-            h = 17 + 17 * Math.max(1, rows.size());
+            w = rows.size() <= 1 ? Math.max(45, rows.isEmpty() ? 0 : 25 + Fonts.SEMIBOLD.width(rows.getFirst().item.getName().getString(), 6.3f))
+                    : 8 + 18 * Math.min(5, rows.size());
+            h = rows.size() <= 1 ? 26 : 5 + 28 * ((rows.size() + 4) / 5);
         }
         private static boolean matchesCooldown(Used used, CooldownAccess.Entry cooldown) {
             int delay = cooldown.somevisuals$start() - used.tick();
@@ -260,25 +266,29 @@ public final class ExtraWidgets {
         }
         @Override protected boolean hasContent(boolean editing) { return editing || !rows.isEmpty(); }
         @Override protected void draw(DrawContext ctx, boolean editing) {
-            HudDraw.glass(ctx, x, y, w, h, 6);
-            text(ctx, "Откаты", 6, 8, Theme.accent());
-            if (rows.isEmpty()) text(ctx, "Нет активных откатов", 6, 24, Theme.TEXT_DIM);
-            int yRow = 17;
-            for (var row : rows) {
-                HudDraw.item(ctx, row.item, x + 5, y + yRow, 12);
-                String time = String.format(Locale.ROOT, "%.1f с", row.seconds);
-                float tw = Fonts.SEMIBOLD.width(time, 6.3f);
-                text(ctx, Fonts.SEMIBOLD.trim(row.item.getName().getString(), 6.3f, 97 - tw), 21, yRow + 4, Theme.TEXT);
-                text(ctx, time, w - 6 - tw, yRow + 4, Theme.TEXT_DIM);
-                Render2D.rect(ctx, x + 21, y + yRow + 10, w - 27, 2, 1, Theme.TRACK);
-                Render2D.gradientH(ctx, x + 21, y + yRow + 10, (w - 27) * row.fraction, 2, 1, Theme.accent(), Theme.accent2());
-                yRow += 17;
+            HudDraw.card(ctx, x, y, w, h, 6);
+            if (rows.isEmpty()) {
+                HudDraw.dial(ctx, x + 12, y + 13, 7.5f, .72f, 0xFFEEEEEE);
+                  text(ctx, "Кулдаун", 23, 13, HudDraw.LABEL);
+            }
+            for (int i = 0; i < rows.size(); i++) {
+                Row row = rows.get(i);
+                float cx = 12 + i % 5 * 18, cy = 13 + i / 5 * 28;
+                 HudDraw.dial(ctx, x + cx, y + cy, 7.5f, row.fraction, Theme.accent());
+                HudDraw.item(ctx, row.item, x + cx - 4, y + cy - 4, 8);
+                String time = String.format(Locale.ROOT, "%.1f", row.seconds);
+                if (rows.size() == 1) {
+                     text(ctx, row.item.getName().getString(), 23, cy - 3.5f, HudDraw.LABEL);
+                     Fonts.REGULAR.drawCentered(ctx, time + " с", x + 23, y + cy + 5, 5.4f, HudDraw.TEXT);
+                } else {
+                     Fonts.REGULAR.drawCentered(ctx, time, x + cx - Fonts.REGULAR.width(time, 5.4f) / 2, y + cy + 12, 5.4f, HudDraw.TEXT);
+                }
             }
         }
     }
 
     public static final class Media extends Panel {
-        private static final float BAR_LEFT = 13, BAR_WIDTH = 172, BAR_Y = 58;
+        private static final float BAR_LEFT = 38, BAR_WIDTH = 101, BAR_Y = 28, CONTROLS_Y = 50;
         private byte[] loadedArt;
         private com.somevisuals.client.render.GpuImage cover;
         private float seekPosition;
@@ -288,11 +298,12 @@ public final class ExtraWidgets {
         private long unavailableAt;
         public Media() { super("mediaPlayer", ModuleManager.HUD.media, .03f, .21f); }
         @Override protected void layout(boolean editing) {
-            w = 198;
-            h = ModuleManager.HUD.lyrics.get() && !SystemMedia.lyrics().isEmpty() ? 130 : 98;
+            w = 145;
+            h = SystemMedia.track().status().isEmpty() ? 46
+                    : ModuleManager.HUD.lyrics.get() && !SystemMedia.lyrics().isEmpty() ? 89 : 62;
         }
         public boolean control(float mx, float my) {
-            float dx = (mx - x) / getScale(), dy = (my - y) / getScale();
+            float dx = (mx - x) / renderScale(), dy = (my - y) / renderScale();
             var track = SystemMedia.track();
             if (track.status().isEmpty() || dx < 6 || dx > w - 6) return false;
             if (dy >= BAR_Y - 6 && dy <= BAR_Y + 6 && dx >= BAR_LEFT - 4 && dx <= BAR_LEFT + BAR_WIDTH + 4) {
@@ -306,8 +317,8 @@ public final class ExtraWidgets {
                 scrub(mx);
                 return true;
             }
-            if (dy >= 74 && dy <= 97 && dx >= 65 && dx <= 133) {
-                SystemMedia.control(dx < 87 ? "prev" : dx < 111 ? "toggle" : "next");
+            if (dy >= CONTROLS_Y - 9 && dy <= CONTROLS_Y + 9 && dx >= 47 && dx <= 100) {
+                SystemMedia.control(dx < 64 ? "prev" : dx < 82 ? "toggle" : "next");
                 return true;
             }
             return false;
@@ -320,7 +331,7 @@ public final class ExtraWidgets {
         }
 
         public void scrub(float mx) {
-            if (scrubbing) seekPosition = Math.clamp(((mx - x) / getScale() - BAR_LEFT) / BAR_WIDTH, 0, 1);
+            if (scrubbing) seekPosition = Math.clamp(((mx - x) / renderScale() - BAR_LEFT) / BAR_WIDTH, 0, 1);
         }
 
         public boolean finishSeek(float mx) {
@@ -346,19 +357,21 @@ public final class ExtraWidgets {
                     cover = new com.somevisuals.client.render.GpuImage("Some Visuals music cover", net.minecraft.client.texture.NativeImage.read(loadedArt));
                 } catch (java.io.IOException ignored) {}
             }
-            HudDraw.glass(ctx, x, y, w, h, 10);
-            Render2D.rect(ctx, x + 11, y + 11, 34, 34, 6, Theme.TRACK);
-            if (cover == null) text(ctx, "♪", 25, 28, Theme.accent());
-            else Render2D.texture(ctx, cover.setup(), x + 11, y + 11, 34, 34, 0, 0, 1, 1, -1);
-            String title = Fonts.SEMIBOLD.trim(track.title(), 9, w - 66);
-            Fonts.SEMIBOLD.drawCentered(ctx, title, x + 53, y + 20, 9, Theme.TEXT);
-            text(ctx, Fonts.SEMIBOLD.trim(track.artist(), 6.3f, w - 66), 53, 31, Theme.TEXT_DIM);
-            if (track.status().isEmpty()) return;
+            boolean idle = track.status().isEmpty();
+            HudDraw.card(ctx, x, y, w, h, 7);
+            if (cover == null) {
+                Render2D.circle(ctx, x + 20, y + 20, 14, 0xFF0C0D0E);
+                for (int r = 5; r <= 12; r += 2) Render2D.circleOutline(ctx, x + 20, y + 20, r, .45f, 0x14FFFFFF);
+                Render2D.circle(ctx, x + 20, y + 20, 4, 0xFFD8D8D8);
+                Render2D.circle(ctx, x + 20, y + 20, 1, 0xFF151515);
+            } else Render2D.texture(ctx, cover.setup(), x + 6, y + 6, 28, 28, 0, 0, 1, 1, -1);
+            String title = Fonts.SEMIBOLD.trim(idle ? "Ничего не играет" : track.title(), 7.7f, BAR_WIDTH);
+            Fonts.SEMIBOLD.drawCentered(ctx, title, x + BAR_LEFT, y + 10, 7.7f, HudDraw.TEXT);
+            text(ctx, Fonts.SEMIBOLD.trim(idle ? "Включи музыку в плеере" : track.artist(), 6.3f, BAR_WIDTH), BAR_LEFT, 19, HudDraw.LABEL);
             long now = System.nanoTime();
             long failure = Math.max(unavailableAt, SystemMedia.seekRejectedAt());
             String caption = failure != 0 && now - failure < 2_500_000_000L ? "Перемотка недоступна в плеере"
                     : track.subtitle().isBlank() ? track.status() : track.subtitle();
-            text(ctx, Fonts.SEMIBOLD.trim(caption, 6.3f, w - 66), 53, 41, Theme.accent());
             long duration = track.durationMs();
             long position = SystemMedia.positionMs(track);
             float progress = duration > 0 ? position / (float) duration : 0;
@@ -369,31 +382,30 @@ public final class ExtraWidgets {
                 progress = seekPosition;
                 position = Math.round(duration * (double) progress);
             }
-            Render2D.rect(ctx, x + BAR_LEFT, y + BAR_Y, BAR_WIDTH, 2, 1, 0x456F819D);
-            if (progress > 0) Render2D.gradientH(ctx, x + BAR_LEFT, y + BAR_Y, BAR_WIDTH * progress, 2, 1, Theme.accent(), Theme.accent2());
-            if (duration > 0) Render2D.circle(ctx, x + BAR_LEFT + BAR_WIDTH * progress, y + BAR_Y + 1, 2.4f,
-                    track.seekable() ? Theme.TEXT : Theme.TEXT_DIM);
-            text(ctx, clock(position / 1000), BAR_LEFT, 69, Theme.TEXT_DIM);
-            String left = duration > 0 ? "−" + clock((Math.max(0, duration - position) + 999) / 1000) : "Длительность неизвестна";
+            Render2D.rect(ctx, x + BAR_LEFT, y + BAR_Y - 1.5f, BAR_WIDTH, 3, 1.5f, HudDraw.TRACK);
+            if (!idle && progress > 0) Render2D.rect(ctx, x + BAR_LEFT, y + BAR_Y - 1.5f,
+                    BAR_WIDTH * Math.min(1, progress), 3, 1.5f, Theme.accent());
+            text(ctx, clock(position / 1000), BAR_LEFT, 39, Theme.TEXT_DIM);
+            String left = duration > 0 ? clock(duration / 1000) : "—";
             float width = Fonts.SEMIBOLD.width(left, 6.3f);
-            text(ctx, left, w - BAR_LEFT - width, 69, Theme.TEXT_DIM);
-            Render2D.circle(ctx, x + 76, y + 86, 7, 0x356A819D);
-            Render2D.circle(ctx, x + 99, y + 86, 10, 0x657E94AE);
-            Render2D.circle(ctx, x + 122, y + 86, 7, 0x356A819D);
-            mediaArrow(ctx, x + 76, y + 86, -1, true);
+            text(ctx, left, w - 6 - width, 39, Theme.TEXT_DIM);
+            if (idle) return;
+            Render2D.circle(ctx, x + 73, y + CONTROLS_Y, 7, 0x26FFFFFF);
+            mediaArrow(ctx, x + 55, y + CONTROLS_Y, -1, true);
             if (track.status().equals("Играет")) {
-                Render2D.rect(ctx, x + 96, y + 82, 2, 8, .7f, Theme.TEXT);
-                Render2D.rect(ctx, x + 100, y + 82, 2, 8, .7f, Theme.TEXT);
-            } else mediaArrow(ctx, x + 99, y + 86, 1, false);
-            mediaArrow(ctx, x + 122, y + 86, 1, true);
-            if (h > 98) drawLyrics(ctx, position);
+                Render2D.rect(ctx, x + 70, y + CONTROLS_Y - 4, 2, 8, .7f, Theme.TEXT);
+                Render2D.rect(ctx, x + 74, y + CONTROLS_Y - 4, 2, 8, .7f, Theme.TEXT);
+            } else mediaArrow(ctx, x + 73, y + CONTROLS_Y, 1, false);
+            mediaArrow(ctx, x + 91, y + CONTROLS_Y, 1, true);
+            text(ctx, Fonts.SEMIBOLD.trim(caption, 6.3f, 37f), 102, CONTROLS_Y, Theme.TEXT_DIM);
+            if (h > 62) drawLyrics(ctx, position);
         }
 
         private void drawLyrics(DrawContext ctx, long position) {
             var lines = SystemMedia.lyrics();
             int current = -1;
             for (int i = 0; i < lines.size() && lines.get(i).time() <= position; i++) current = i;
-            Render2D.rect(ctx, x + 10, y + 99, w - 20, 25, 5, 0x502C3D53);
+            Render2D.rect(ctx, x + 6, y + 62, w - 12, 22, 5, 0x12FFFFFF);
             if (current >= 0) {
                 var line = lines.get(current);
                 float size = 7.2f, available = w - 30;
@@ -406,14 +418,14 @@ public final class ExtraWidgets {
                 float fullWidth = Fonts.SEMIBOLD.width(full, size);
                 float activeWidth = Fonts.SEMIBOLD.width(active.toString(), size);
                 float start = x + 15 - Math.clamp(activeWidth - available * .7f, 0, Math.max(0, fullWidth - available));
-                ctx.enableScissor((int) (x + 15), (int) (y + 99), (int) (x + w - 15), (int) (y + 114));
+                ctx.enableScissor((int) (x + 15), (int) (y + 62), (int) (x + w - 15), (int) (y + 75));
                 try {
-                    Fonts.SEMIBOLD.drawCentered(ctx, full, start, y + 107, size, Theme.TEXT_DIM);
-                    Fonts.SEMIBOLD.drawCentered(ctx, active.toString(), start, y + 107, size, Theme.accent());
+                    Fonts.SEMIBOLD.drawCentered(ctx, full, start, y + 69, size, Theme.TEXT_DIM);
+                    Fonts.SEMIBOLD.drawCentered(ctx, active.toString(), start, y + 69, size, Theme.TEXT);
                 } finally { ctx.disableScissor(); }
             }
             if (current + 1 < lines.size()) text(ctx, Fonts.SEMIBOLD.trim(lines.get(current + 1).text(), 6.3f, w - 30),
-                    15, 119, Theme.TEXT_DIM);
+                     15, 79, Theme.TEXT_DIM);
         }
 
         private static void mediaArrow(DrawContext ctx, float x, float y, int direction, boolean skip) {
@@ -473,7 +485,7 @@ public final class ExtraWidgets {
 
         public boolean clickPrompt(float mx, float my) {
             if (!asking || label == null || !isVisible() || !ModuleManager.HUD.isEnabled()) return false;
-            float localX = (mx - x) / getScale(), localY = (my - y) / getScale();
+            float localX = (mx - x) / renderScale(), localY = (my - y) / renderScale();
             if (localY < 29 || localY > 41) return false;
             if (localX >= 5 && localX <= 61) answer(true);
             else if (localX >= 65 && localX <= 121) answer(false);

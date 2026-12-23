@@ -1,7 +1,7 @@
 package com.somevisuals.client.mixin;
 
 import com.somevisuals.client.module.ModuleManager;
-import com.somevisuals.client.render.AtmosphereSky;
+import com.somevisuals.client.module.visual.Visuals.Atmosphere;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.client.render.RenderTickCounter;
@@ -47,16 +47,11 @@ abstract class FogTintMixin {
     private void somevisuals$clearFog(FogRenderer renderer, ByteBuffer buffer, int offset, Vector4f color,
             float start, float end, float distanceStart, float distanceEnd, float skyEnd, float cloudEnd,
             Operation<Void> original, Camera camera, int distance, RenderTickCounter ticks, float darkness, ClientWorld world) {
-        var player = MinecraftClient.getInstance().player;
-        float fade = AtmosphereSky.fog();
         var atmosphere = ModuleManager.ATMOSPHERE;
-        boolean ordinaryFog = camera.getSubmersionType() == CameraSubmersionType.NONE && player != null
-                && !player.hasStatusEffect(StatusEffects.BLINDNESS)
-                && (!player.hasStatusEffect(StatusEffects.DARKNESS) || ModuleManager.TWEAKS.active() && ModuleManager.TWEAKS.darkness.get());
-        float scale = ordinaryFog && atmosphere.active() && !atmosphere.fog.get() ? atmosphere.fogDistance.get() / 100f : 1f;
-        float extra = ordinaryFog ? fade * distanceEnd * 4 : 0;
-        original.call(renderer, buffer, offset, color, start * scale + extra, end * scale + extra,
-                distanceStart + extra, distanceEnd + extra, skyEnd * scale + extra, cloudEnd * scale + extra);
+        boolean override = atmosphere.active() && somevisuals$ordinaryFog(camera);
+        float extra = override && atmosphere.fog.is(Atmosphere.NO_FOG) ? distanceEnd * 4 : 0;
+        original.call(renderer, buffer, offset, color, start + extra, end + extra,
+                distanceStart + extra, distanceEnd + extra, skyEnd + extra, cloudEnd + extra);
     }
 
     @Inject(method = "getFogColor", at = @At("RETURN"))
@@ -69,9 +64,14 @@ abstract class FogTintMixin {
             if (settings.removeFog.get() && !ModuleManager.ATMOSPHERE.active()) color.set(0, 0, 0, 0);
             else if (!settings.removeFog.get()) tint(color, settings.fog.get());
         }
-        if (ModuleManager.ATMOSPHERE.active()) {
-            tint(color, ModuleManager.ATMOSPHERE.worldTint.get());
-        }
+    }
+
+    @org.spongepowered.asm.mixin.Unique
+    private static boolean somevisuals$ordinaryFog(Camera camera) {
+        var player = MinecraftClient.getInstance().player;
+        return camera.getSubmersionType() == CameraSubmersionType.NONE && player != null
+                && !player.hasStatusEffect(StatusEffects.BLINDNESS)
+                && (!player.hasStatusEffect(StatusEffects.DARKNESS) || ModuleManager.TWEAKS.active() && ModuleManager.TWEAKS.darkness.get());
     }
 
     @org.spongepowered.asm.mixin.Unique

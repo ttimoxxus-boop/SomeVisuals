@@ -18,6 +18,14 @@ final class MenuButton extends ClickableWidget {
     private final boolean quit;
     private final Runnable action;
     private final Anim highlight = new Anim(15f);
+    private float displaySize;
+    private boolean primary;
+
+    MenuButton editorial(float size, boolean primary) {
+        displaySize = size;
+        this.primary = primary;
+        return this;
+    }
 
     MenuButton(int x, int y, int w, int h, Text label, String icon, boolean quit, Runnable action) {
         super(x, y, w, h, label);
@@ -29,15 +37,19 @@ final class MenuButton extends ClickableWidget {
     @Override protected void renderWidget(DrawContext ctx, int mx, int my, float delta) {
         float hover = highlight.to(active && (isHovered() || isFocused())).get();
         float x = getX(), y = getY(), h = getHeight(), w = getWidth();
+        if (displaySize > 0) {
+            MenuBackdrop.action(ctx, getMessage().getString(), x, y, w, h, displaySize, primary, active, hover);
+            return;
+        }
         if (icon == null) {
             Fonts.SEMIBOLD.drawCentered(ctx, getMessage().getString(), x, y + h / 2, 6.2f,
                     Colors.lerp(0xFFB3BECC, 0xFFFFFFFF, hover));
             return;
         }
         Render2D.gradientV(ctx, x, y, w, h, 5,
-                Colors.lerp(0xCB192635, 0xEB304459, hover), Colors.lerp(0xDC101926, 0xED1F3043, hover));
-        int textColor = active ? 0xFFF0F4FA : 0xFF9AA9B8;
-        if (icon != null) Icons.get(icon).drawCentered(ctx, x + 12, y + h / 2, 8, quit ? 0xFFFF8892 : textColor);
+                Colors.lerp(0xE0191919, 0xEC303030, hover), Colors.lerp(0xE0141414, 0xEC252525, hover));
+        int textColor = active ? 0xFFF0F0F0 : 0xFFA0A0A0;
+        if (icon != null) Icons.get(icon).drawCentered(ctx, x + 12, y + h / 2, 8, quit ? 0xFFC9A6A6 : textColor);
         float labelSize = h < 19 ? 6.2f : 7.3f;
         float inset = icon == null ? 0 : 7;
         String label = Fonts.SEMIBOLD.trim(getMessage().getString(), labelSize, w - 12 - (icon == null ? 0 : 23));

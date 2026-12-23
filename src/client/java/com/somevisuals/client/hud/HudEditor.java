@@ -197,11 +197,9 @@ public final class HudEditor {
         float gx = guideXAlpha.to(snappedX).get(), gy = guideYAlpha.to(snappedY).get();
         if (gx > 0.01f && guideX >= 0) {
             Render2D.rect(ctx, guideX - 0.4f, 0, 0.8f, sh, 0, Theme.accent(0.75f * gx));
-            Render2D.shadow(ctx, guideX - 0.4f, 0, 0.8f, sh, 0, 4f, Theme.accent(0.35f * gx));
         }
         if (gy > 0.01f && guideY >= 0) {
             Render2D.rect(ctx, 0, guideY - 0.4f, sw, 0.8f, 0, Theme.accent(0.75f * gy));
-            Render2D.shadow(ctx, 0, guideY - 0.4f, sw, 0.8f, 0, 4f, Theme.accent(0.35f * gy));
         }
 
         HudWidget hovered = menu == null && dragging == null ? widgetAt(mx, my) : null;
@@ -244,7 +242,7 @@ public final class HudEditor {
         HudDraw.glass(ctx, x, y, w, h, 6f);
         float tx = x + 10f;
         tx += Fonts.SEMIBOLD.drawCentered(ctx, main, tx, y + h / 2f, 6.4f, Theme.accent()) + 10f;
-        Fonts.REGULAR.drawCentered(ctx, hint, tx, y + h / 2f, 5.8f, Theme.TEXT_DIM);
+        Fonts.REGULAR.drawCentered(ctx, hint, tx, y + h / 2f, 5.8f, HudDraw.LABEL);
         Render2D.setAlpha(prev);
     }
 

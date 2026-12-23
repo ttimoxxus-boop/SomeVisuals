@@ -60,8 +60,8 @@ public class ModeComponent extends SettingComponent {
 
         float px = pillX(), py = pillY(), pw = pillW();
         float ph = pillHover.to(Widgets.inside(mx, my, px, py, pw, PILL_H)).get();
-        Render2D.rect(ctx, px, py, pw, PILL_H, 5f, Colors.lerp(Theme.SURFACE_RAISED, 0xFF24252E, ph));
-        Render2D.outline(ctx, px, py, pw, PILL_H, 5f, 0.8f, Colors.lerp(0x0DFFFFFF, Theme.accent(0.6f), o));
+        Render2D.rect(ctx, px, py, pw, PILL_H, 5f, Colors.lerp(Theme.SURFACE_RAISED, 0xFF383838, ph));
+        Render2D.outline(ctx, px, py, pw, PILL_H, 5f, 0.8f, Colors.lerp(0x0DFFFFFF, Theme.control(0.6f), o));
 
         String text = Fonts.REGULAR.trim(setting.get(), TEXT_SIZE, pw - 22);
         float tw = Fonts.REGULAR.width(text, TEXT_SIZE);
@@ -72,7 +72,7 @@ public class ModeComponent extends SettingComponent {
         ctx.getMatrices().pushMatrix();
         ctx.getMatrices().translate(cx, cy);
         ctx.getMatrices().rotate((float) Math.PI * o);
-        Icons.CHEVRON.drawCentered(ctx, 0, 0, 7f, Colors.lerp(Theme.TEXT_MUTE, Theme.accent(), o));
+        Icons.CHEVRON.drawCentered(ctx, 0, 0, 7f, Colors.lerp(Theme.TEXT_MUTE, Theme.CONTROL, o));
         ctx.getMatrices().popMatrix();
     }
 
@@ -119,11 +119,11 @@ public class ModeComponent extends SettingComponent {
                     .to(expanded && Widgets.inside(mx, my, lx, iy, lw, ITEM_H)).get();
             if (ih > 0.01f) Render2D.rect(ctx, lx + 2f, iy, lw - 4f, ITEM_H, 4.5f, Colors.fade(0x14FFFFFF, ih));
             if (selected) {
-                Render2D.rect(ctx, lx + 2f, iy, lw - 4f, ITEM_H, 4.5f, Theme.accent(0.10f));
-                Render2D.circle(ctx, lx + 8f, iy + ITEM_H / 2f, 1.6f, Theme.accent());
+                Render2D.rect(ctx, lx + 2f, iy, lw - 4f, ITEM_H, 4.5f, Theme.control(0.16f));
+                Render2D.circle(ctx, lx + 8f, iy + ITEM_H / 2f, 1.6f, Theme.CONTROL);
             }
             Fonts.REGULAR.drawCentered(ctx, Fonts.REGULAR.trim(mode, TEXT_SIZE, lw - 18), lx + 14f, iy + ITEM_H / 2f, TEXT_SIZE,
-                    selected ? Theme.accent() : Colors.lerp(Theme.TEXT_DIM, Theme.TEXT, ih));
+                    selected ? Theme.CONTROL : Colors.lerp(Theme.TEXT_DIM, Theme.TEXT, ih));
         }
 
         Render2D.setAlpha(prevAlpha);

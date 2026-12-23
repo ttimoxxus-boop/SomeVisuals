@@ -162,7 +162,7 @@ final class ConfigProfilesScreen extends Screen {
         if (client.world == null) renderPanoramaBackground(ctx, delta);
         float prev = Render2D.alpha();
         Render2D.setAlpha(1f);
-        Render2D.gradientV(ctx, 0, 0, width, height, 0, 0x9905060A, 0xCC05060A);
+        Render2D.gradientV(ctx, 0, 0, width, height, 0, 0x88090909, 0xCC090909);
         Render2D.setAlpha(prev);
     }
 
@@ -201,16 +201,13 @@ final class ConfigProfilesScreen extends Screen {
     private void drawWindow(DrawContext ctx) {
         float x = panelX, y = panelY;
         Render2D.shadow(ctx, x, y, W, H, RADIUS, 22f, 0x85000000);
-        Render2D.gradientV(ctx, x, y, W, H, RADIUS, 0xF5111218, 0xF50B0C10);
-        Render2D.rect(ctx, x, y, W, H, RADIUS, Theme.interfaceSurface(0xA3101118));
-        Render2D.outlineGradientV(ctx, x, y, W, H, RADIUS, .8f, 0x36C7DCFA, 0x1491A9C9);
+        Render2D.gradientV(ctx, x, y, W, H, RADIUS, 0xFC101010, 0xFC080808);
     }
 
     private void drawHeader(DrawContext ctx) {
         float tileX = panelX + MARGIN, tileY = panelY + 11f, tile = 24f;
-        Render2D.rect(ctx, tileX, tileY, tile, tile, 7.5f, Theme.accent(.15f));
-        Render2D.outline(ctx, tileX, tileY, tile, tile, 7.5f, .8f, Theme.accent(.34f));
-        Icons.CONFIG.drawCentered(ctx, tileX + tile / 2f, tileY + tile / 2f, 12.5f, Theme.accent());
+        Render2D.rect(ctx, tileX, tileY, tile, tile, 7.5f, 0xFF2A2A2A);
+        Icons.CONFIG.drawCentered(ctx, tileX + tile / 2f, tileY + tile / 2f, 12.5f, Theme.CONTROL);
 
         Fonts.SEMIBOLD.drawCentered(ctx, ClickGuiText.text("Configs", "Конфиги"), panelX + 46f, panelY + 20f, 9.2f, Theme.TEXT);
         Fonts.REGULAR.drawCentered(ctx, ClickGuiText.text("Theme, functions, settings, binds and HUD", "Тема, функции, настройки, бинды и HUD"),
@@ -223,16 +220,15 @@ final class ConfigProfilesScreen extends Screen {
         chipText = Fonts.REGULAR.trim(chipText, 6.2f, 140f);
         float chipW = Fonts.REGULAR.width(chipText, 6.2f) + 25f, chipH = 20f;
         float chipX = panelX + W - MARGIN - chipW, chipY = panelY + 14f;
-        Render2D.rect(ctx, chipX, chipY, chipW, chipH, chipH / 2f, hasActive ? Theme.accent(.11f) : 0x0DFFFFFF);
-        Render2D.outline(ctx, chipX, chipY, chipW, chipH, chipH / 2f, .7f, hasActive ? Theme.accent(.32f) : 0x16FFFFFF);
-        Render2D.circle(ctx, chipX + 10f, chipY + chipH / 2f, 2.4f, hasActive ? Theme.accent() : Theme.TEXT_MUTE);
+        Render2D.rect(ctx, chipX, chipY, chipW, chipH, chipH / 2f, hasActive ? 0x20FFFFFF : 0x0DFFFFFF);
+        Render2D.circle(ctx, chipX + 10f, chipY + chipH / 2f, 2.4f, hasActive ? Theme.CONTROL : Theme.TEXT_MUTE);
         Fonts.REGULAR.drawCentered(ctx, chipText, chipX + 17f, chipY + chipH / 2f, 6.2f, hasActive ? Theme.TEXT : Theme.TEXT_DIM);
 
         Render2D.rect(ctx, panelX + MARGIN, panelY + 41f, W - MARGIN * 2f, 0.7f, 0.35f, 0x10FFFFFF);
     }
 
     private void subPanel(DrawContext ctx, float x, float y, float w, float h) {
-        Render2D.rect(ctx, panelX + x, panelY + y, w, h, 8f, Theme.interfaceSurface(0x7D12141B));
+        Render2D.rect(ctx, panelX + x, panelY + y, w, h, 8f, 0xFF151515);
         Render2D.outline(ctx, panelX + x, panelY + y, w, h, 8f, .7f, 0x14FFFFFF);
     }
 
@@ -269,10 +265,10 @@ final class ConfigProfilesScreen extends Screen {
                 boolean isActive = name.equals(active);
                 boolean isSelected = name.equals(selected);
 
-                int bg = isActive ? Theme.accent(.14f) : isSelected ? 0x18FFFFFF : Colors.lerp(0x07FFFFFF, 0x13FFFFFF, hv);
+                int bg = isActive ? 0x25FFFFFF : isSelected ? 0x18FFFFFF : Colors.lerp(0x07FFFFFF, 0x13FFFFFF, hv);
                 Render2D.rect(ctx, vx, ry, ROW_AREA_W, ROW_H, 7f, bg);
-                if (isActive) Render2D.outline(ctx, vx, ry, ROW_AREA_W, ROW_H, 7f, .8f, Theme.accent(.55f));
-                else if (isSelected) Render2D.outline(ctx, vx, ry, ROW_AREA_W, ROW_H, 7f, .8f, Theme.accent(.34f));
+                if (isActive) Render2D.rect(ctx, vx + 2, ry + ROW_H * .25f, 1, ROW_H * .5f, .5f, Theme.CONTROL);
+                else if (isSelected) Render2D.outline(ctx, vx, ry, ROW_AREA_W, ROW_H, 7f, .8f, Theme.control(.30f));
                 else if (hv > .02f) Render2D.outline(ctx, vx, ry, ROW_AREA_W, ROW_H, 7f, .7f, Colors.withAlpha(0xFFFFFF, .07f * hv));
 
                 float nameMax = ROW_AREA_W - 20f;
@@ -280,8 +276,8 @@ final class ConfigProfilesScreen extends Screen {
                     String badge = ClickGuiText.text("active", "активный");
                     float bw = Fonts.SEMIBOLD.width(badge, 5.2f) + 12f;
                     float bx = vx + ROW_AREA_W - 7f - bw, by = ry + (ROW_H - 13f) / 2f;
-                    Render2D.rect(ctx, bx, by, bw, 13f, 6.5f, Theme.accent(.2f));
-                    Fonts.SEMIBOLD.drawCentered(ctx, badge, bx + 6f, ry + ROW_H / 2f, 5.2f, Theme.accent());
+                    Render2D.rect(ctx, bx, by, bw, 13f, 6.5f, 0x26FFFFFF);
+                    Fonts.SEMIBOLD.drawCentered(ctx, badge, bx + 6f, ry + ROW_H / 2f, 5.2f, Theme.CONTROL);
                     nameMax -= bw + 6f;
                 }
                 String shown = Fonts.SEMIBOLD.trim(name, 7f, nameMax);
@@ -312,9 +308,9 @@ final class ConfigProfilesScreen extends Screen {
         boolean fieldHovered = noDialog && Widgets.inside(mx, my, INNER_X, FIELD_Y, INNER_W, FIELD_H);
         if (fieldHovered) ibeam = true;
         float fh = hover("field", fieldHovered);
-        Render2D.rect(ctx, fx, fy, INNER_W, FIELD_H, 6f, Theme.interfaceSurface(nameFocused ? 0xFF1C2432 : Colors.lerp(0xFF151922, 0xFF1A1F2B, fh)));
+        Render2D.rect(ctx, fx, fy, INNER_W, FIELD_H, 6f, nameFocused ? 0xFF353535 : Colors.lerp(0xFF262626, 0xFF303030, fh));
         Render2D.outline(ctx, fx, fy, INNER_W, FIELD_H, 6f, .8f,
-                nameFocused ? Theme.accent(.72f) : Colors.lerp(0x22FFFFFF, 0x3AFFFFFF, fh));
+                nameFocused ? Theme.control(.62f) : Colors.lerp(0x22FFFFFF, 0x3AFFFFFF, fh));
         float textCy = fy + FIELD_H / 2f;
         if (input.isEmpty()) {
             Fonts.REGULAR.drawCentered(ctx, ClickGuiText.text("For example, PvP", "Например, PvP"), fx + 9f, textCy, 7f, Theme.TEXT_MUTE);
@@ -324,12 +320,12 @@ final class ConfigProfilesScreen extends Screen {
             if (hasSelection()) {
                 float x1 = Fonts.REGULAR.width(input.substring(0, selStart()), 7f);
                 float x2 = Fonts.REGULAR.width(input.substring(0, selEnd()), 7f);
-                Render2D.rect(ctx, fx + 9f - offset + x1, fy + 6f, Math.max(1.5f, x2 - x1), 13f, 2.5f, Theme.accent(.32f));
+                Render2D.rect(ctx, fx + 9f - offset + x1, fy + 6f, Math.max(1.5f, x2 - x1), 13f, 2.5f, Theme.control(.32f));
             }
             Fonts.REGULAR.drawCentered(ctx, input, fx + 9f - offset, textCy, 7f, Theme.TEXT);
             if (nameFocused && (System.nanoTime() - blinkStart) / 500_000_000L % 2 == 0) {
                 float caret = fx + 9f - offset + Fonts.REGULAR.width(input.substring(0, cursor), 7f);
-                Render2D.rect(ctx, caret, fy + 7f, .8f, 11f, .4f, Theme.accent());
+                Render2D.rect(ctx, caret, fy + 7f, .8f, 11f, .4f, Theme.CONTROL);
             }
             Render2D.popScissor(ctx);
         }
@@ -372,7 +368,7 @@ final class ConfigProfilesScreen extends Screen {
             float pw = Fonts.REGULAR.width(prefix, 5.8f);
             String shown = Fonts.REGULAR.trim(active, 5.8f, INNER_W - pw);
             Fonts.REGULAR.drawCentered(ctx, prefix, panelX + INNER_X, panelY + INFO_CY, 5.8f, Theme.TEXT_DIM);
-            Fonts.REGULAR.drawCentered(ctx, shown, panelX + INNER_X + pw, panelY + INFO_CY, 5.8f, Theme.accent());
+            Fonts.REGULAR.drawCentered(ctx, shown, panelX + INNER_X + pw, panelY + INFO_CY, 5.8f, Theme.CONTROL);
             drawWrapped(ctx, ClickGuiText.text("Changes in ClickGUI save theme, all functions, settings and HUD to the active profile.",
                     "Изменения в ClickGUI сохраняют тему, все функции, настройки и HUD в активный профиль."), INNER_X, NOTE_Y, INNER_W, 5.5f, Theme.TEXT_MUTE);
         }
@@ -404,10 +400,10 @@ final class ConfigProfilesScreen extends Screen {
             border = 0x0FFFFFFF;
             text = Theme.TEXT_MUTE;
         } else if (style == STYLE_PRIMARY) {
-            bg = Colors.lerp(Theme.accent(.84f), Theme.accent(1f), hv);
-            border = Theme.accent(.9f);
-            text = 0xFF0D1118;
-            if (hv > .01f) Render2D.shadow(ctx, ax, ay, w, h, 8f, 9f, Theme.accent(.18f * hv));
+            bg = Colors.lerp(0xFF222222, Theme.accent() | 0xFF000000, .28f + .18f * hv);
+            border = Theme.accent(.52f);
+            text = Theme.TEXT;
+            if (hv > .01f) Render2D.shadow(ctx, ax, ay, w, h, 8f, 9f, Theme.control(.16f * hv));
         } else if (style == STYLE_DANGER) {
             bg = Colors.lerp(0x1AFF7A7A, 0x2EFF7A7A, hv);
             border = Colors.lerp(0x40FF9A9A, 0x70FF9A9A, hv);
@@ -418,7 +414,7 @@ final class ConfigProfilesScreen extends Screen {
             text = Colors.lerp(Theme.TEXT_DIM, Theme.TEXT, hv);
         }
         Render2D.rect(ctx, ax, ay, w, h, 7f, bg);
-        if (style != STYLE_PRIMARY || !enabled) Render2D.outline(ctx, ax, ay, w, h, 7f, .8f, border);
+        Render2D.outline(ctx, ax, ay, w, h, 7f, .8f, border);
         float fontSize = h >= 26f ? 7.2f : 6.7f;
         Fonts.SEMIBOLD.drawCentered(ctx, label, ax + (w - Fonts.SEMIBOLD.width(label, fontSize)) / 2f, ay + h / 2f, fontSize, text);
     }
@@ -445,9 +441,8 @@ final class ConfigProfilesScreen extends Screen {
 
         float dx = panelX + (W - DIALOG_W) / 2f, dy = panelY + dialogY();
         Render2D.shadow(ctx, dx, dy, DIALOG_W, DIALOG_H, 9f, 18f, 0x85000000);
-        Render2D.gradientV(ctx, dx, dy, DIALOG_W, DIALOG_H, 9f, 0xFA171920, 0xFA0E0F14);
-        Render2D.rect(ctx, dx, dy, DIALOG_W, DIALOG_H, 9f, Theme.interfaceSurface(0x8C111319));
-        Render2D.outline(ctx, dx, dy, DIALOG_W, DIALOG_H, 9f, .9f, dialog.danger ? 0x66FF8A8A : Theme.accent(.48f));
+        Render2D.rect(ctx, dx, dy, DIALOG_W, DIALOG_H, 9f, 0xFF202020);
+        Render2D.outline(ctx, dx, dy, DIALOG_W, DIALOG_H, 9f, .9f, dialog.danger ? 0x66FF8A8A : 0x35FFFFFF);
 
         Fonts.SEMIBOLD.drawCentered(ctx, dialog.title, dx + 16f, dy + 23f, 8f, Theme.TEXT);
         List<String> lines = Fonts.REGULAR.wrap(dialog.message, 6.2f, DIALOG_W - 32f);

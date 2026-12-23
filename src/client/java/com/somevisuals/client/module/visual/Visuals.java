@@ -90,33 +90,92 @@ public final class Visuals {
     }
 
     public static final class Particles extends Effect {
-        public final ModeSetting shape = add(new ModeSetting("Форма", "Светлячок", "Звезда", "Пузырь", "Снежинка", "Искра", "Квадрат", "Ромб", "Комета"));
+        public enum Shape {
+            SHARD("Кристалл", "Осколки"), PEARL("Световая жемчужина", "Пульс"),
+            PETALS("Три лепестка", "Лепестки"), STAR("Четырёхлучевая звезда", "Северные искры"),
+            COMET("Комета", "Комета"), CRESCENT("Полумесяц", "Лунные серпы"),
+            CHEVRON("Шеврон", "Шевроны"), ORBIT("Орбитальное кольцо", "Орбиты"),
+            ARCS("Двойная дуга", "Импульсные дуги"), STREAK("Ионный штрих", "Ионные росчерки"),
+            CONSTELLATION("Три звезды", "Созвездия"), FROST("Снежинка", "Иней"),
+            ECHO("Кольца эха", "Эхо"), SPIRAL("Двойная спираль", "Витки"),
+            DROP("Капля", "Капли"), MIX("Микс форм", "Микс");
+
+            private static final Shape[] ALL = values();
+            public final String label;
+            private final String previousLabel;
+
+            Shape(String label, String previousLabel) {
+                this.label = label;
+                this.previousLabel = previousLabel;
+            }
+
+            public static Shape fromLabel(String label) {
+                return switch (label) {
+                    case "Мотыльки" -> ARCS;
+                    case "Кристаллы" -> STREAK;
+                    default -> {
+                        for (Shape shape : ALL) if (shape.label.equals(label) || shape.previousLabel.equals(label)) yield shape;
+                        yield SHARD;
+                    }
+                };
+            }
+
+            public static String migrateLabel(String label) {
+                Shape result = fromLabel(label);
+                return result == SHARD && !SHARD.previousLabel.equals(label) ? label : result.label;
+            }
+
+            public static Shape byIndex(int index) { return ALL[index]; }
+            private static String[] labels() { return java.util.Arrays.stream(ALL).map(s -> s.label).toArray(String[]::new); }
+        }
+
+        public final ModeSetting shape = add(new ModeSetting("Форма", Shape.labels()));
+        public final ModeSetting motion = add(new ModeSetting("Движение", "Парение", "Падение на пол", "Пыль у пола", "Снег"));
         public final BooleanSetting hits = flag("Удары", true), crits = flag("Критические удары", true), ambient = flag("World Particles", true);
         public final NumberSetting radius = slider("Радиус в мире", 8, 2, 24, .5f);
-        public final NumberSetting count = slider("Количество", 12, 1, 48, 1);
+        public final NumberSetting count = slider("Количество", 12, 1, 72, 1);
         public final NumberSetting size = slider("Размер", 0.06f, 0.01f, 0.25f, 0.01f);
+        public final NumberSetting lifetime = slider("Время жизни, %", 100, 50, 180, 5);
+        public final NumberSetting rotation = slider("Вращение частиц", 1, 0, 3, .1f);
+        public final BooleanSetting dualTint = flag("Перелив цвета", false);
+        public final ColorSetting endTint = add(new ColorSetting("Конечный цвет", 0xFFE0FFEC));
         public final NumberSetting speed = slider("Скорость", 0.12f, 0.01f, 0.5f, 0.01f);
         public final NumberSetting gravity = slider("Гравитация", 0.01f, -0.03f, 0.08f, 0.01f);
+        public final NumberSetting spawnHeight = slider("Высота появления", 7, 1, 16, .5f);
+        public final NumberSetting bounce = slider("Отскок от пола, %", 35, 0, 90, 5);
         public final ColorSetting tint = color(0xEABF8CFF);
         public Particles() {
             super("Particles", "Плавающие частицы в мире и отдельные эффекты ударов");
             radius.visibleIf(ambient::get);
+            endTint.visibleIf(dualTint::get);
+            motion.visibleIf(ambient::get);
+            spawnHeight.visibleIf(() -> ambient.get() && (floorMode() || motion.is("Снег")));
+            bounce.visibleIf(() -> ambient.get() && motion.is("Падение на пол"));
         }
+        public boolean floorMode() { return motion.is("Падение на пол"); }
+        public boolean dustMode() { return motion.is("Пыль у пола"); }
     }
 
     public static final class Atmosphere extends Effect {
+        public static final String VANILLA_FOG = "Ванильный", NO_FOG = "Без тумана";
+        public final BooleanSetting customSky = flag("Кастомное небо", true);
         public final ModeSetting skyStyle = add(new ModeSetting("Небо", "Туманность", "Сияние", "Галактика", "Закат", "Лава",
-                "Северное сияние", "Океан", "Затмение"));
+                "Северное сияние", "Океан", "Затмение", "Чёрно-белый"));
         public final NumberSetting skySpeed = slider("Скорость неба", 1, .2f, 2, .1f);
-        public final BooleanSetting fog = flag("Убрать туман", true);
-        public final NumberSetting fogDistance = slider("Дальность тумана, %", 100, 10, 300, 5);
+        public final ModeSetting fog = add(new ModeSetting("Туман", VANILLA_FOG, NO_FOG));
+        public final BooleanSetting tintLighting = flag("Тонировать освещение", true);
         public final ColorSetting worldTint = add(new ColorSetting("Оттенок мира", 0x608EA8FF));
-        public final BooleanSetting sun = flag("Скрыть солнце", true);
+        public final BooleanSetting sun = flag("Кастомное солнце", true);
         public final BooleanSetting stars = flag("Звёзды", true);
         public final BooleanSetting meteors = flag("Падающие звёзды", true);
         public Atmosphere() {
             super("Atmosphere", "Космическое небо, оттенок мира и дальность тумана");
-            fogDistance.visibleIf(() -> !fog.get());
+            skyStyle.visibleIf(customSky::get);
+            skySpeed.visibleIf(customSky::get);
+            sun.visibleIf(customSky::get);
+            stars.visibleIf(customSky::get);
+            meteors.visibleIf(customSky::get);
+            worldTint.visibleIf(tintLighting::get);
         }
     }
 
@@ -159,28 +218,16 @@ public final class Visuals {
         }
     }
 
-    public static final class TargetEsp extends Effect {
-        public enum Mode { Ring, Wave, Ghost, Cube, Crystals, Argent, GlassTrails, Shuriken, Lightning }
-
-        public final ModeSetting mode = add(new ModeSetting("Стиль", "Ring", "Wave", "Ghost", "Cube", "Crystals",
-                "Argent", "Glass Trails", "Shuriken", "Lightning"));
-        public final ColorSetting color1 = color(0xEAD379FF);
-        public final ColorSetting color2 = add(new ColorSetting("Второй цвет", 0xE876CBFF));
-        public final NumberSetting radiusScale = slider("Масштаб радиуса", 1, .7f, 1.5f, .05f);
-        public final NumberSetting speed = slider("Скорость", 1, .4f, 2.5f, .05f);
-        public TargetEsp() {
-            super("Target ESP", "Метка последней атакованной цели");
-            color1.visibleIf(() -> !presetColors());
-            color2.visibleIf(() -> !presetColors() && !mode.is("Lightning"));
-        }
-        public boolean presetColors() {
-            return mode.is("Argent") || mode.is("Glass Trails");
-        }
-    }
-
     public static final class ProjectilePreview extends Effect {
         public final BooleanSetting bow = flag("Лук", true);
         public final BooleanSetting pearl = flag("Жемчуг Края", true);
+        public final BooleanSetting crossbow = flag("Арбалет", true);
+        public final BooleanSetting trident = flag("Трезубец", true);
+        public final BooleanSetting throwables = flag("Снежки и яйца", true);
+        public final BooleanSetting bottles = flag("Зелья и опыт", true);
+        public final BooleanSetting impact = flag("Метка попадания", true);
+        public final ModeSetting style = add(new ModeSetting("Стиль линии", "Линия", "Штрих", "Импульс", "Лента", "Созвездие"));
+        public final NumberSetting width = slider("Толщина линии", 1, .5f, 3, .1f);
         public final ColorSetting tint = color(0xE495D9FF);
         public ProjectilePreview() { super("Prediction", "Дуга до выстрела или броска"); }
     }

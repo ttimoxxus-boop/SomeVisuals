@@ -104,11 +104,12 @@ public final class AnsiNightSky {
         double elapsed = Math.max(0, (now - openedAt) / 1_000_000_000.0);
         float time = (float) elapsed;
 
-        int accent = Theme.accent() | 0xFF000000;
-        int accent2 = Theme.accent2() | 0xFF000000;
+        int accent = 0xFFCFCFCF;
+        int accent2 = 0xFF888888;
 
         // Deep night sky, a faint diagonal Milky Way and a soft theme wash.
-        Render2D.gradientV(ctx, 0, 0, width, height, 0, 0xFF01030A, 0xFF07111F);
+        MenuBackdrop.draw(ctx, net.minecraft.client.MinecraftClient.getInstance(), width, height);
+        Render2D.gradientV(ctx, 0, 0, width, height, 0, 0x7A080808, 0x50191919);
         drawMilkyWay(ctx, width, height, accent);
         int interfaceTint = Theme.interfaceTint();
         if ((interfaceTint >>> 24) != 0) ctx.fill(0, 0, width, height, Colors.fade(interfaceTint, .08f));
