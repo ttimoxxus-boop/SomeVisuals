@@ -3226,7 +3226,7 @@ dependencies = [
 
 [[package]]
 name = "some-visuals-launcher"
-version = "1.9.3"
+version = "1.9.4"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
