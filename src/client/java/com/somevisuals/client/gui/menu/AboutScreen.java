@@ -16,6 +16,7 @@ import java.util.Locale;
 final class AboutScreen extends Screen {
     private static final float BODY = 6.2f;
     private static final float LINE = 10f;
+    private static final String DISCORD = "https://discord.gg/UUtH9xaU76";
 
     private final Screen parent;
     private final long openedAt = System.nanoTime();
@@ -46,13 +47,23 @@ final class AboutScreen extends Screen {
             body.addAll(Fonts.REGULAR.wrap(Text.translatable(key).getString(), BODY, textWidth));
         }
         credits.addAll(Fonts.REGULAR.wrap(Text.translatable("menu.somevisuals.about.ai").getString(), BODY, textWidth));
-        panelHeight = Math.round(42 + (body.size() + credits.size()) * LINE + 10 + 34);
+        panelHeight = Math.round(42 + (body.size() + credits.size()) * LINE + 10 + 55);
         x = (width - panelWidth) / 2;
         y = Math.max(6, (height - panelHeight) / 2);
         dividerY = Math.round(y + 42 + body.size() * LINE + 5);
+        int discordWidth = Math.min(190, panelWidth - 20);
+        addDrawableChild(new MenuButton(x + (panelWidth - discordWidth) / 2, y + panelHeight - 47, discordWidth, 17,
+                Text.translatable("menu.somevisuals.about.discord", "discord.gg/UUtH9xaU76"), null, false, this::openDiscord));
         int backWidth = Math.min(88, panelWidth - 20);
         addDrawableChild(new MenuButton(x + (panelWidth - backWidth) / 2, y + panelHeight - 26, backWidth, 17,
                 Text.translatable("menu.somevisuals.about.back"), "exit", false, this::close));
+    }
+
+    private void openDiscord() {
+        try {
+            java.awt.Desktop.getDesktop().browse(java.net.URI.create(DISCORD));
+        } catch (Exception ignored) {
+        }
     }
 
     @Override public boolean shouldCloseOnEsc() { return true; }

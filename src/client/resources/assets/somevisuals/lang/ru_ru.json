@@ -10,6 +10,7 @@
   "menu.somevisuals.about.beta": "Проект всё ещё в бете: возможны баги и недоделанные функции.",
   "menu.somevisuals.about.thanks": "Спасибо, что пользуешься Some Visuals!",
   "menu.somevisuals.about.ai": "В разработке помогала нейросеть.",
+  "menu.somevisuals.about.discord": "Discord: %s",
   "menu.somevisuals.about.back": "Назад",
   "key.somevisuals.clickgui": "Меню клиента",
   "key.category.somevisuals.main": "SomeVisuals"

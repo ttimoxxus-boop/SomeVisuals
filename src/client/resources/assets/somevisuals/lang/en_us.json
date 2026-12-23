@@ -10,6 +10,7 @@
   "menu.somevisuals.about.beta": "The project is still in beta: bugs and unfinished features are possible.",
   "menu.somevisuals.about.thanks": "Thanks for using Some Visuals!",
   "menu.somevisuals.about.ai": "AI helped with development.",
+  "menu.somevisuals.about.discord": "Discord: %s",
   "menu.somevisuals.about.back": "Back",
   "key.somevisuals.clickgui": "Click GUI",
   "key.category.somevisuals.main": "SomeVisuals"
