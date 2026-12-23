@@ -53,6 +53,7 @@ public final class WorldEffects {
 
     public static void register() {
         WorldRenderEvents.END_MAIN.register(WorldEffects::draw);
+        WorldRenderEvents.END_MAIN.register(TargetEspRenderer::draw);
         WorldRenderEvents.END_MAIN.register(CombatVisuals::draw);
         WorldRenderEvents.END_MAIN.register(FakePlayer::draw);
         PlayerKillEffects.register();
@@ -66,6 +67,7 @@ public final class WorldEffects {
                     && !player.hasStatusEffect(net.minecraft.entity.effect.StatusEffects.BLINDNESS)
                     && player.getAttackCooldownProgress(0.5f) > 0.9f;
             if (target instanceof net.minecraft.entity.LivingEntity living && living.isAlive()) ModuleManager.HIT_SOUND.play(crit);
+            TargetEspRenderer.onAttack(client, player, target);
             if (target.isInvisible() || !player.canSee(target)) return ActionResult.PASS;
             var particles = ModuleManager.PARTICLES;
             if (particles.active() && (crit ? particles.crits : particles.hits).get()) {
@@ -81,6 +83,7 @@ public final class WorldEffects {
     }
 
     private static void tick(MinecraftClient client) {
+        TargetEspRenderer.validate(client);
         CombatVisuals.tick(client);
         Sparks.tick(client);
         var player = client.player;

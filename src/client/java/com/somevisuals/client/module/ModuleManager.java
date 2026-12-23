@@ -58,6 +58,7 @@ public final class ModuleManager {
     public static final Visuals.BlockHighlight BLOCK_HIGHLIGHT = register(new Visuals.BlockHighlight());
     public static final Visuals.Chams HAND_CHAMS = register(new Visuals.Chams("Hand Chams", "Заливка или шейдер рук и предметов от первого лица"));
     public static final Visuals.Chams SKIN_CHAMS = register(new Visuals.Chams("Skin Chams", "Заливка своего скина от третьего лица"));
+    public static final Visuals.TargetEsp TARGET_ESP = register(new Visuals.TargetEsp());
     public static final Visuals.LowHealth LOW_HEALTH = register(new Visuals.LowHealth());
     public static final ParticleEffectModule KILL_EFFECT = register(new ParticleEffectModule("Kill Effect", "Локальный эффект смерти игрока или моба",
             "Lightning", "Frost", "Soul", "Vortex", "Shatter"));

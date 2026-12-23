@@ -218,6 +218,25 @@ public final class Visuals {
         }
     }
 
+    public static final class TargetEsp extends Effect {
+        public enum Mode { Ring, Wave, Ghost, Cube, Crystals, Argent, GlassTrails, Shuriken, Lightning }
+
+        public final ModeSetting mode = add(new ModeSetting("Стиль", "Ring", "Wave", "Ghost", "Cube", "Crystals",
+                "Argent", "Glass Trails", "Shuriken", "Lightning"));
+        public final ColorSetting color1 = color(0xEAD379FF);
+        public final ColorSetting color2 = add(new ColorSetting("Второй цвет", 0xE876CBFF));
+        public final NumberSetting radiusScale = slider("Масштаб радиуса", 1, .7f, 1.5f, .05f);
+        public final NumberSetting speed = slider("Скорость", 1, .4f, 2.5f, .05f);
+        public TargetEsp() {
+            super("Target ESP", "Метка последней атакованной цели");
+            color1.visibleIf(() -> !presetColors());
+            color2.visibleIf(() -> !presetColors() && !mode.is("Lightning"));
+        }
+        public boolean presetColors() {
+            return mode.is("Argent") || mode.is("Glass Trails");
+        }
+    }
+
     public static final class ProjectilePreview extends Effect {
         public final BooleanSetting bow = flag("Лук", true);
         public final BooleanSetting pearl = flag("Жемчуг Края", true);

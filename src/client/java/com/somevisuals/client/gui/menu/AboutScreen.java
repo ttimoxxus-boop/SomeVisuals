@@ -1,13 +1,16 @@
 package com.somevisuals.client.gui.menu;
 
 import com.somevisuals.client.gui.Theme;
+import com.somevisuals.client.gui.Widgets;
 import com.somevisuals.client.render.Render2D;
 import com.somevisuals.client.render.font.Fonts;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.cursor.StandardCursors;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.text.Text;
+import net.minecraft.util.Util;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -23,6 +26,8 @@ final class AboutScreen extends Screen {
     private final List<String> body = new ArrayList<>();
     private final List<String> credits = new ArrayList<>();
     private int x, y, panelWidth, panelHeight, dividerY;
+    private String discordLabel = "Discord: discord.gg/UUtH9xaU76";
+    private float discordX, discordY, discordWidth, discordHeight = 12f;
 
     AboutScreen(Screen parent) {
         super(Text.translatable("menu.somevisuals.about.title"));
@@ -51,9 +56,10 @@ final class AboutScreen extends Screen {
         x = (width - panelWidth) / 2;
         y = Math.max(6, (height - panelHeight) / 2);
         dividerY = Math.round(y + 42 + body.size() * LINE + 5);
-        int discordWidth = Math.min(190, panelWidth - 20);
-        addDrawableChild(new MenuButton(x + (panelWidth - discordWidth) / 2, y + panelHeight - 47, discordWidth, 17,
-                Text.translatable("menu.somevisuals.about.discord", "discord.gg/UUtH9xaU76"), null, false, this::openDiscord));
+        discordLabel = Text.translatable("menu.somevisuals.about.discord", "discord.gg/UUtH9xaU76").getString();
+        discordWidth = Fonts.SEMIBOLD.width(discordLabel, BODY) + 10f;
+        discordX = x + (panelWidth - discordWidth) / 2f;
+        discordY = y + panelHeight - 44;
         int backWidth = Math.min(88, panelWidth - 20);
         addDrawableChild(new MenuButton(x + (panelWidth - backWidth) / 2, y + panelHeight - 26, backWidth, 17,
                 Text.translatable("menu.somevisuals.about.back"), "exit", false, this::close));
@@ -61,7 +67,7 @@ final class AboutScreen extends Screen {
 
     private void openDiscord() {
         try {
-            java.awt.Desktop.getDesktop().browse(java.net.URI.create(DISCORD));
+            Util.getOperatingSystem().open(DISCORD);
         } catch (Exception ignored) {
         }
     }
@@ -71,6 +77,11 @@ final class AboutScreen extends Screen {
     @Override public void renderBackground(DrawContext ctx, int mx, int my, float delta) {}
 
     @Override public boolean mouseClicked(Click click, boolean doubled) {
+        if (click.button() == 0 && Widgets.inside((float) click.x(), (float) click.y(),
+                discordX, discordY, discordWidth, discordHeight)) {
+            openDiscord();
+            return true;
+        }
         if (click.button() == 0 && (click.x() < x || click.x() >= x + panelWidth
                 || click.y() < y || click.y() >= y + panelHeight) && AnsiNightSky.click(click.x(), click.y())) return true;
         return super.mouseClicked(click, doubled);
@@ -99,6 +110,17 @@ final class AboutScreen extends Screen {
             centered(ctx, line, cx, lineY, BODY, Theme.TEXT_DIM, false);
             lineY += LINE;
         }
+        boolean linkHover = Widgets.inside(mx, my, discordX, discordY, discordWidth, discordHeight);
+        if (linkHover) {
+            ctx.setCursor(StandardCursors.POINTING_HAND);
+            Render2D.rect(ctx, discordX, discordY, discordWidth, discordHeight, 5, 0x1AFFFFFF);
+        }
+        float linkWidth = Fonts.SEMIBOLD.width(discordLabel, BODY);
+        float linkX = cx - linkWidth / 2f;
+        Fonts.SEMIBOLD.drawCentered(ctx, discordLabel, linkX, discordY + discordHeight / 2f, BODY,
+                linkHover ? 0xFFFFFFFF : 0xFFB3BECC);
+        Render2D.rect(ctx, linkX, discordY + discordHeight - 2.5f, linkWidth, .6f, 0,
+                linkHover ? 0xA0FFFFFF : 0x40FFFFFF);
         super.render(ctx, mx, my, delta);
     }
 

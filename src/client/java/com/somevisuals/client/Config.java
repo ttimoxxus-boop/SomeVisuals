@@ -276,6 +276,12 @@ public final class Config {
                          };
                           if (m == ModuleManager.PARTICLES.shape) value =
                                   com.somevisuals.client.module.visual.Visuals.Particles.Shape.migrateLabel(value);
+                        if (m == ModuleManager.TARGET_ESP.mode) value = switch (value) {
+                            case "Box" -> "Cube";
+                            case "Orbit", "Pulsing" -> "Ghost";
+                            case "Helix", "Crown" -> "Crystals";
+                            default -> value;
+                        };
                         if (m == ModuleManager.ITEM_SWAP_MODE) value = switch (value) {
                             case "Голова ↔ Тотем" -> "Сфера ↔ Талик";
                             case "Два тотема" -> "Два талика";
