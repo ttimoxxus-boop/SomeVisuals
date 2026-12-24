@@ -98,7 +98,8 @@ public final class Visuals {
             ARCS("Двойная дуга", "Импульсные дуги"), STREAK("Ионный штрих", "Ионные росчерки"),
             CONSTELLATION("Три звезды", "Созвездия"), FROST("Снежинка", "Иней"),
             ECHO("Кольца эха", "Эхо"), SPIRAL("Двойная спираль", "Витки"),
-            DROP("Капля", "Капли"), MIX("Микс форм", "Микс");
+            DROP("Капля", "Капли"), STARFLARE("Белая звезда", "Сияющая звезда"),
+            MIX("Микс форм", "Микс");
 
             private static final Shape[] ALL = values();
             public final String label;
@@ -247,8 +248,15 @@ public final class Visuals {
         public final BooleanSetting impact = flag("Метка попадания", true);
         public final ModeSetting style = add(new ModeSetting("Стиль линии", "Линия", "Штрих", "Импульс", "Лента", "Созвездие"));
         public final NumberSetting width = slider("Толщина линии", 1, .5f, 3, .1f);
+        public final BooleanSetting glow = flag("Свечение", true);
+        public final NumberSetting glowStrength = slider("Сила свечения", 1, .3f, 2.5f, .05f);
+        public final BooleanSetting flow = flag("Бегущий свет", true);
         public final ColorSetting tint = color(0xE495D9FF);
-        public ProjectilePreview() { super("Prediction", "Дуга до выстрела или броска"); }
+        public ProjectilePreview() {
+            super("Prediction", "Дуга до выстрела или броска");
+            glowStrength.visibleIf(glow::get);
+            flow.visibleIf(glow::get);
+        }
     }
 
     public static final class LowHealth extends Effect {
@@ -275,7 +283,14 @@ public final class Visuals {
 
     public static final class EnemyPearlPrediction extends Effect {
         public final ColorSetting tint = color(0xE5B1A2FF);
-        public EnemyPearlPrediction() { super("EnemyPearlPrediction", "Прогноз полёта видимых чужих пёрлов"); }
+        public final BooleanSetting glow = flag("Свечение", true);
+        public final NumberSetting glowStrength = slider("Сила свечения", 1, .3f, 2.5f, .05f);
+        public final BooleanSetting flow = flag("Бегущий свет", true);
+        public EnemyPearlPrediction() {
+            super("EnemyPearlPrediction", "Прогноз полёта видимых чужих пёрлов");
+            glowStrength.visibleIf(glow::get);
+            flow.visibleIf(glow::get);
+        }
     }
 
     public static final class ExplosionRadius extends Effect {

@@ -90,7 +90,12 @@ public final class DeathAndTotemEffects {
                 Vec3d center = anchor.add(Math.cos(angle) * radius * burst.size, height * burst.size,
                         Math.sin(angle) * radius * burst.size);
                 double size = burst.size * (.035 + (i % 4) * .012) * (1 - .55 * t);
-                 Render3D.halo(out, batch.matrix(), center, batch.right(), batch.up(), size * 2, color);
+                if (burst.style.equals("Звёзды")) {
+                    int star = Colors.lerp(burst.color, 0xFFFFFFFF, .88f);
+                    Render3D.particleSprite(out, batch.matrix(), center, batch.right(), batch.up(),
+                            size * 4.1, 0, 15, (float) t, Colors.fade(star, fade * .95f));
+                }
+                Render3D.halo(out, batch.matrix(), center, batch.right(), batch.up(), size * 2, color);
             }
         }
     }

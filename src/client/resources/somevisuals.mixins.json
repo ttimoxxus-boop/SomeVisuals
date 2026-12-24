@@ -54,7 +54,9 @@
     "BreakingProgressAccessor",
     "StackOverlayMixin",
     "ClickCounterMixin",
-    "MinecraftClientAccessor"
+    "MinecraftClientAccessor",
+    "WindowTitleMixin",
+    "WindowIconMixin"
   ],
   "injectors": {
     "defaultRequire": 1

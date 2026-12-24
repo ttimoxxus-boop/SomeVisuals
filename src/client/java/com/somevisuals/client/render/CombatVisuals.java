@@ -97,6 +97,7 @@ final class CombatVisuals {
         Vec3d at = pearl.getEntityPos(), velocity = pearl.getVelocity();
         points.add(at);
         float impact = -1;
+        BlockPos hitBlock = null;
         for (int i = 0; i < 75; i++) {
             Vec3d next = at.add(velocity);
             if (!world.isChunkLoaded(BlockPos.ofFloored(next))) break;
@@ -104,6 +105,7 @@ final class CombatVisuals {
                     RaycastContext.FluidHandling.NONE, pearl));
             if (hit.getType() != HitResult.Type.MISS) {
                 points.add(hit.getPos());
+                if (hit.getType() == HitResult.Type.BLOCK) hitBlock = hit.getBlockPos();
                 impact = (float) ((i + Math.min(1, at.distanceTo(hit.getPos()) / Math.max(.0001, velocity.length()))) / 20);
                 break;
             }
@@ -112,7 +114,7 @@ final class CombatVisuals {
             at = next;
             velocity = velocity.multiply(.99).add(0, -.03, 0);
         }
-        return new PearlPath(pearl, points, impact);
+        return new PearlPath(pearl, points, impact, hitBlock);
     }
 
     private static void scanAnchors(MinecraftClient client) {
@@ -205,6 +207,7 @@ final class CombatVisuals {
             var glowing = glow.endNullable();
             if (glowing != null) ShaderOutline.layer().draw(glowing);
         }
+        if (ENEMY_PEARL.active()) drawPearlGlow(client, matrix, camera.pos, delta, now, batch.right(), batch.up());
         if (labels.isEmpty()) return;
         var consumers = client.getBufferBuilders().getEntityVertexConsumers();
         for (var label : labels) {
@@ -216,6 +219,102 @@ final class CombatVisuals {
                     true, pose, consumers, TextRenderer.TextLayerType.NORMAL, 0, 0xF000F0);
         }
         consumers.draw();
+    }
+
+    private static void drawPearlGlow(MinecraftClient client, Matrix4f matrix, Vec3d camera, float delta, long now,
+                                      Vec3d axisRight, Vec3d axisUp) {
+        var settings = ENEMY_PEARL;
+        if (!settings.glow.get() || pearls.isEmpty()) return;
+        int tint = settings.tint.get();
+        int hot = Colors.lerp(tint, 0xFFFFFFFF, .74f);
+        int white = Colors.lerp(tint, 0xFFFFFFFF, .84f);
+        float strength = settings.glowStrength.get();
+        double baseWidth = .021;
+        var glowBuffer = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
+        var glow = new WorldDecor(glowBuffer, matrix, camera, axisRight, axisUp);
+        var softLayer = Render3D.radialGlowLayer();
+        var soft = Tessellator.getInstance().begin(softLayer.getDrawMode(), softLayer.getVertexFormat());
+        for (var path : pearls) {
+            if (path.pearl.isRemoved() || path.pearl.isInvisible() || !client.player.canSee(path.pearl)) continue;
+            List<Vec3d> points = new ArrayList<>();
+            points.add(path.pearl.getLerpedPos(delta).subtract(camera));
+            for (int i = 1; i < path.points.size(); i++) points.add(path.points.get(i).subtract(camera));
+            if (points.isEmpty()) continue;
+            double[] walked = new double[points.size()];
+            for (int i = 1; i < points.size(); i++)
+                walked[i] = walked[i - 1] + points.get(i).distanceTo(points.get(i - 1));
+            double length = walked[walked.length - 1];
+            double flow = -1;
+            if (settings.flow.get() && length > .05) {
+                double speed = 12.5;
+                long cycle = (long) ((length + 3.5) / speed * 1e9);
+                if (cycle > 0) {
+                    double travelled = Math.floorMod(now, cycle) / 1e9 * speed;
+                    if (travelled <= length) flow = travelled;
+                }
+            }
+            for (int i = 0; i + 1 < points.size(); i++) {
+                Vec3d a = points.get(i), b = points.get(i + 1);
+                double from = walked[i], to = walked[i + 1], mid = (from + to) * .5;
+                float tone = (float) (1 - from / Math.max(length, .0001));
+                float boost = flow >= 0 ? (float) Math.exp(-((mid - flow) * (mid - flow)) / 1.7) : 0f;
+                float k = Math.clamp((.68f + .32f * tone) * (1f + 1.9f * boost) * strength, 0f, 3.2f);
+                double spread = Math.sqrt(k);
+                glow.line(a, b, baseWidth * 7.6 * spread, Colors.fade(tint, .07f * k));
+                glow.line(a, b, baseWidth * 3.3 * spread, Colors.fade(tint, .17f * k));
+                glow.line(a, b, baseWidth * 1.12, Colors.fade(hot, .82f * Math.min(1.3f, k)));
+            }
+            Vec3d head = points.getFirst();
+            float breath = .86f + .14f * (float) Math.sin(now / 240_000_000.0);
+            double headSize = baseWidth * 12.0 * strength;
+            Render3D.halo(soft, matrix, head, axisRight, axisUp, headSize, Colors.fade(tint, .52f * breath));
+            Render3D.halo(soft, matrix, head, axisRight, axisUp, headSize * .42, Colors.fade(white, .66f * breath));
+            Render3D.sprite(soft, matrix, head, axisRight, axisUp, headSize * .5, now / 1_700_000_000.0, 4,
+                    Colors.fade(white, .58f * breath));
+            if (path.impact >= 0) {
+                Vec3d hit = points.getLast();
+                float pulse = .78f + .22f * (float) Math.sin(now / 150_000_000.0);
+                Render3D.halo(soft, matrix, hit, axisRight, axisUp, headSize * pulse, Colors.fade(tint, .42f));
+                Render3D.ring(soft, matrix, hit, .27 * pulse, .08, Colors.fade(tint, .5f));
+                if (path.block != null) {
+                    PredictionBlockGlow.glow(glow, path.block, tint, hot, strength, now);
+                    PredictionBlockGlow.soft(soft, matrix, camera, axisRight, axisUp, path.block, tint, strength, now);
+                }
+            }
+            if (flow >= 0) {
+                double radius = baseWidth * 11.0 * strength;
+                Vec3d bead = samplePearl(points, walked, length, flow);
+                Render3D.halo(soft, matrix, bead, axisRight, axisUp, radius, Colors.fade(tint, .5f));
+                Render3D.halo(soft, matrix, bead, axisRight, axisUp, radius * .36, Colors.fade(0xFFFFFFFF, .86f));
+                Render3D.sprite(soft, matrix, bead, axisRight, axisUp, radius * .52, now / 900_000_000.0, 4,
+                        Colors.fade(0xFFFFFFFF, .76f));
+                for (int i = 1; i <= 8; i++) {
+                    double back = flow - i * .24;
+                    if (back < 0) break;
+                    float fade = 1f - i / 9f;
+                    Render3D.halo(soft, matrix, samplePearl(points, walked, length, back), axisRight, axisUp,
+                            radius * (.8f - i * .072f) * fade, Colors.fade(tint, .4f * fade));
+                }
+            }
+        }
+        var glowMesh = glowBuffer.endNullable();
+        if (glowMesh != null) WorldEffects.GLOW.draw(glowMesh);
+        var softMesh = soft.endNullable();
+        if (softMesh != null) softLayer.draw(softMesh);
+    }
+
+    private static Vec3d samplePearl(List<Vec3d> points, double[] walked, double length, double distance) {
+        if (distance <= 0) return points.getFirst();
+        if (distance >= length) return points.getLast();
+        int low = 0, high = points.size() - 1;
+        while (low + 1 < high) {
+            int mid = (low + high) >>> 1;
+            if (walked[mid] <= distance) low = mid;
+            else high = mid;
+        }
+        double span = walked[high] - walked[low];
+        double t = span <= 1e-9 ? 0 : (distance - walked[low]) / span;
+        return points.get(low).lerp(points.get(high), t);
     }
 
     private static void drawPearls(MinecraftClient client, WorldDecor batch, float delta, List<Label> labels) {
@@ -232,6 +331,7 @@ final class CombatVisuals {
                 Vec3d hit = path.points.getLast();
                 ring(batch, hit.subtract(batch.camera()).add(0, .04, 0), .27, .08, color);
                 labels.add(new Label(hit.add(0, .32, 0), String.format(Locale.ROOT, "%.1f s", path.impact), color));
+                if (path.block != null) PredictionBlockGlow.base(batch, path.block, color, .007);
             }
         }
     }
@@ -314,6 +414,6 @@ final class CombatVisuals {
     }
 
     private record Popup(LivingEntity entity, Vec3d position, Vec3d drift, String text, boolean heavy, long start) {}
-    private record PearlPath(EnderPearlEntity pearl, List<Vec3d> points, float impact) {}
+    private record PearlPath(EnderPearlEntity pearl, List<Vec3d> points, float impact, BlockPos block) {}
     private record Label(Vec3d position, String text, int color) {}
 }

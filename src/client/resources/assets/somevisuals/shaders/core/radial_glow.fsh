@@ -41,6 +41,23 @@ float particleDistance(vec2 p, int shape, float age) {
         float wave = abs(sin(angleOf(p) - r * 7.0 + age * 3.0));
         return max(r - 0.68, wave * max(0.13, r) - 0.062);
     }
+    if (shape == 14) return min(length(p - vec2(0.0, -0.19)) - 0.32,
+        max(abs(p.x) * 1.82 + p.y - 0.64, -p.y - 0.21));
+    if (shape == 15) {
+        float a = angleOf(p);
+        float reach = 0.4672
+            + 0.0555 * cos(a * 2.0) + 0.0045 * sin(a * 2.0)
+            - 0.0008 * cos(a * 3.0) + 0.0260 * sin(a * 3.0)
+            + 0.0067 * cos(a * 4.0) - 0.0098 * sin(a * 4.0)
+            + 0.0027 * cos(a * 5.0) - 0.0971 * sin(a * 5.0)
+            - 0.0110 * cos(a * 6.0) - 0.0015 * sin(a * 6.0)
+            + 0.0083 * cos(a * 7.0) - 0.0407 * sin(a * 7.0)
+            + 0.0098 * cos(a * 8.0) - 0.0034 * sin(a * 8.0)
+            + 0.0021 * cos(a * 9.0) - 0.0084 * sin(a * 9.0)
+            - 0.0115 * cos(a * 10.0) - 0.0050 * sin(a * 10.0)
+            - 0.0116 * cos(a * 12.0) - 0.0010 * sin(a * 12.0);
+        return r - reach;
+    }
     return min(length(p - vec2(0.0, -0.19)) - 0.32,
         max(abs(p.x) * 1.82 + p.y - 0.64, -p.y - 0.21));
 }
@@ -71,7 +88,18 @@ void main() {
     }
     if (profile <= -32.0) {
         float encoded = -profile - 32.0;
-        float d = particleDistance(glowPos, int(encoded), fract(encoded) * 2.0);
+        int shape = int(encoded);
+        float age = fract(encoded) * 2.0;
+        float d = particleDistance(glowPos, shape, age);
+        if (shape == 15) {
+            float bloom = 1.0 - smoothstep(-0.04, 0.34, d);
+            float body = 1.0 - smoothstep(-0.14, 0.10, d);
+            float core = 1.0 - smoothstep(-0.30, -0.05, d);
+            float mask = 1.0 - smoothstep(0.72, 0.98, length(glowPos));
+            float alpha = clamp(mask * (0.35 * bloom * bloom + 0.55 * body + 0.45 * core), 0.0, 1.0);
+            fragColor = vec4(vec3(1.0), alpha * vertexColor.a);
+            return;
+        }
         float aa = clamp(fwidth(d) * 0.55, 0.009, 0.085);
         float mask = 1.0 - smoothstep(0.76, 1.0, length(glowPos));
         float core = 1.0 - smoothstep(-aa, aa, d);

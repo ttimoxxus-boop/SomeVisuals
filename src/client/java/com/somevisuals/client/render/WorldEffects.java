@@ -32,7 +32,7 @@ import java.util.Map;
 
 public final class WorldEffects {
     private static final Vec3d GROUND_X = new Vec3d(1, 0, 0), GROUND_Z = new Vec3d(0, 0, 1);
-    private static final RenderLayer GLOW = layer("world_glow", Render3D.ADDITIVE);
+    static final RenderLayer GLOW = layer("world_glow", Render3D.ADDITIVE);
     private static final RenderLayer DECOR = layer("world_decor", BlendFunction.TRANSLUCENT);
 
     static RenderLayer layer(String name, BlendFunction blend) {
@@ -158,8 +158,9 @@ public final class WorldEffects {
         var rotation = context.worldState().cameraRenderState.orientation;
         WorldDecor batch = new WorldDecor(buffer, matrix, camera, WorldDecor.axis(new Vector3f(1,0,0).rotate(rotation)),
                 WorldDecor.axis(new Vector3f(0,1,0).rotate(rotation)));
+        var prediction = ProjectilePreview.compute(client, batch, delta);
         batch.draw(client, delta, now);
-        ProjectilePreview.draw(client, batch, delta);
+        if (prediction != null) ProjectilePreview.draw(prediction, batch, now);
         var decor = buffer.endNullable();
         if (decor != null) DECOR.draw(decor);
 
@@ -186,6 +187,7 @@ public final class WorldEffects {
             if (now - ring.time < ringLife && ring.position.squaredDistanceTo(camera) <= ringRange * ringRange)
                  drawRing(batch, ring, now, ringLife);
         }
+        if (prediction != null) ProjectilePreview.drawGlow(prediction, batch, now);
         var mesh = buffer.endNullable();
         if (mesh != null) GLOW.draw(mesh);
         var glow = Render3D.radialGlowLayer();
@@ -193,6 +195,7 @@ public final class WorldEffects {
         Sparks.drawSoft(batch, soft, delta);
         if (bursts) DeathAndTotemEffects.draw(batch, soft, now);
         drawSoftTrail(batch, soft, now, trailLife);
+        if (prediction != null) ProjectilePreview.drawSoft(prediction, batch, soft, now);
         if (ModuleManager.JUMP_CIRCLES.isEnabled()) for (Point ring : rings) {
             if (ring.position.squaredDistanceTo(camera) > ringRange * ringRange) continue;
             var settings = ModuleManager.JUMP_CIRCLES;

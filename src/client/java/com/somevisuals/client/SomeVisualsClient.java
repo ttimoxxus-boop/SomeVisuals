@@ -43,6 +43,7 @@ public class SomeVisualsClient implements ClientModInitializer {
         WorldEffects.register();
         com.somevisuals.client.utility.ChatTools.register();
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
+            com.somevisuals.client.utility.DiscordPresence.stop();
             Config.save();
             ModuleManager.HIT_SOUND.closeAudio();
             ModuleManager.TOTEM_SOUND.closeAudio();
@@ -50,6 +51,8 @@ public class SomeVisualsClient implements ClientModInitializer {
             com.somevisuals.client.render.MotionBlurEffect.close();
             com.somevisuals.client.render.ClientLogo.close();
         });
+        ClientLifecycleEvents.CLIENT_STARTED.register(client ->
+                com.somevisuals.client.utility.DiscordPresence.start());
 
         clickGuiKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.somevisuals.clickgui", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT, CATEGORY));

@@ -98,7 +98,7 @@ final class Sparks {
                 double distance = Math.sqrt(2.25 + random.nextDouble() * (radius * radius - 2.25));
                 boolean falling = PARTICLES.floorMode(), dust = PARTICLES.dustMode();
                 double height = falling ? random.nextDouble(.35, 1) * PARTICLES.spawnHeight.get()
-                        : dust ? random.nextDouble(-.87, -.57) : (random.nextDouble() - .5) * 5;
+                        : dust ? random.nextDouble(-.87, -.57) : random.nextDouble(-.25, 3.75);
                 Vec3d position = center.add(Math.cos(angle) * distance, height,
                         Math.sin(angle) * distance);
                 if (!world.getBlockState(BlockPos.ofFloored(position)).isAir()) continue;
@@ -164,7 +164,12 @@ final class Sparks {
             if (p.critical) color = Colors.lerp(color, color | 0xFFFFFF, .45f);
             double spin = p.spin + age * (p.ambient ? 1.4 : 4) * PARTICLES.rotation.get();
             Shape visual = p.snow ? Shape.FROST : p.comet ? Shape.COMET : shape == Shape.MIX ? p.variant : shape;
-            Render3D.particleSprite(out, batch.matrix(), pos, batch.right(), batch.up(), size * (p.comet ? 2.8 : 2.3),
+            if (visual == Shape.STARFLARE) {
+                color = Colors.lerp(color, 0xFFFFFFFF, .88f);
+                spin = 0;
+            }
+            Render3D.particleSprite(out, batch.matrix(), pos, batch.right(), batch.up(),
+                    size * (p.comet ? 2.8 : visual == Shape.STARFLARE ? 2.7 : 2.3),
                     spin, visual.ordinal(), age, Colors.fade(color, fade * .84f));
             if (p.comet) {
                 Vec3d velocity = new Vec3d(p.vx, p.vy, p.vz);
