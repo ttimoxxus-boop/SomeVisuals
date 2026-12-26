@@ -20,6 +20,7 @@ final class AboutScreen extends Screen {
     private static final float BODY = 6.2f;
     private static final float LINE = 10f;
     private static final String DISCORD = "https://discord.gg/kHhfREbtrF";
+    private static final String SITE = "https://some-visuals.netlify.app";
 
     private final Screen parent;
     private final long openedAt = System.nanoTime();
@@ -28,6 +29,8 @@ final class AboutScreen extends Screen {
     private int x, y, panelWidth, panelHeight, dividerY;
     private String discordLabel = "Discord: discord.gg/kHhfREbtrF";
     private float discordX, discordY, discordWidth, discordHeight = 12f;
+    private String siteLabel = "Сайт: some-visuals.netlify.app";
+    private float siteX, siteY, siteWidth, siteHeight = 12f;
 
     AboutScreen(Screen parent) {
         super(Text.translatable("menu.somevisuals.about.title"));
@@ -52,7 +55,7 @@ final class AboutScreen extends Screen {
             body.addAll(Fonts.REGULAR.wrap(Text.translatable(key).getString(), BODY, textWidth));
         }
         credits.addAll(Fonts.REGULAR.wrap(Text.translatable("menu.somevisuals.about.ai").getString(), BODY, textWidth));
-        panelHeight = Math.round(42 + (body.size() + credits.size()) * LINE + 10 + 55);
+        panelHeight = Math.round(42 + (body.size() + credits.size()) * LINE + 10 + 71);
         x = (width - panelWidth) / 2;
         y = Math.max(6, (height - panelHeight) / 2);
         dividerY = Math.round(y + 42 + body.size() * LINE + 5);
@@ -60,14 +63,18 @@ final class AboutScreen extends Screen {
         discordWidth = Fonts.SEMIBOLD.width(discordLabel, BODY) + 10f;
         discordX = x + (panelWidth - discordWidth) / 2f;
         discordY = y + panelHeight - 44;
+        siteLabel = Text.translatable("menu.somevisuals.about.site", "some-visuals.netlify.app").getString();
+        siteWidth = Fonts.SEMIBOLD.width(siteLabel, BODY) + 10f;
+        siteX = x + (panelWidth - siteWidth) / 2f;
+        siteY = discordY - 16;
         int backWidth = Math.min(88, panelWidth - 20);
         addDrawableChild(new MenuButton(x + (panelWidth - backWidth) / 2, y + panelHeight - 26, backWidth, 17,
                 Text.translatable("menu.somevisuals.about.back"), "exit", false, this::close));
     }
 
-    private void openDiscord() {
+    private void openLink(String url) {
         try {
-            Util.getOperatingSystem().open(DISCORD);
+            Util.getOperatingSystem().open(url);
         } catch (Exception ignored) {
         }
     }
@@ -78,8 +85,13 @@ final class AboutScreen extends Screen {
 
     @Override public boolean mouseClicked(Click click, boolean doubled) {
         if (click.button() == 0 && Widgets.inside((float) click.x(), (float) click.y(),
+                siteX, siteY, siteWidth, siteHeight)) {
+            openLink(SITE);
+            return true;
+        }
+        if (click.button() == 0 && Widgets.inside((float) click.x(), (float) click.y(),
                 discordX, discordY, discordWidth, discordHeight)) {
-            openDiscord();
+            openLink(DISCORD);
             return true;
         }
         if (click.button() == 0 && (click.x() < x || click.x() >= x + panelWidth
@@ -110,18 +122,23 @@ final class AboutScreen extends Screen {
             centered(ctx, line, cx, lineY, BODY, Theme.TEXT_DIM, false);
             lineY += LINE;
         }
+        boolean siteHover = Widgets.inside(mx, my, siteX, siteY, siteWidth, siteHeight);
         boolean linkHover = Widgets.inside(mx, my, discordX, discordY, discordWidth, discordHeight);
-        if (linkHover) {
-            ctx.setCursor(StandardCursors.POINTING_HAND);
-            Render2D.rect(ctx, discordX, discordY, discordWidth, discordHeight, 5, 0x1AFFFFFF);
-        }
-        float linkWidth = Fonts.SEMIBOLD.width(discordLabel, BODY);
-        float linkX = cx - linkWidth / 2f;
-        Fonts.SEMIBOLD.drawCentered(ctx, discordLabel, linkX, discordY + discordHeight / 2f, BODY,
-                linkHover ? 0xFFFFFFFF : 0xFFB3BECC);
-        Render2D.rect(ctx, linkX, discordY + discordHeight - 2.5f, linkWidth, .6f, 0,
-                linkHover ? 0xA0FFFFFF : 0x40FFFFFF);
+        if (siteHover || linkHover) ctx.setCursor(StandardCursors.POINTING_HAND);
+        drawLink(ctx, cx, siteX, siteY, siteWidth, siteHeight, siteLabel, siteHover);
+        drawLink(ctx, cx, discordX, discordY, discordWidth, discordHeight, discordLabel, linkHover);
         super.render(ctx, mx, my, delta);
+    }
+
+    private void drawLink(DrawContext ctx, float cx, float linkX, float linkY, float linkWidth, float linkHeight,
+                          String label, boolean hover) {
+        if (hover) Render2D.rect(ctx, linkX, linkY, linkWidth, linkHeight, 5, 0x1AFFFFFF);
+        float linkTextWidth = Fonts.SEMIBOLD.width(label, BODY);
+        float linkTextX = cx - linkTextWidth / 2f;
+        Fonts.SEMIBOLD.drawCentered(ctx, label, linkTextX, linkY + linkHeight / 2f, BODY,
+                hover ? 0xFFFFFFFF : 0xFFB3BECC);
+        Render2D.rect(ctx, linkTextX, linkY + linkHeight - 2.5f, linkTextWidth, .6f, 0,
+                hover ? 0xA0FFFFFF : 0x40FFFFFF);
     }
 
     private void centered(DrawContext ctx, String text, float cx, float cy, float size, int color, boolean bold) {
