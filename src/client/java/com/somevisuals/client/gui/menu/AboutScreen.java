@@ -19,14 +19,14 @@ import java.util.Locale;
 final class AboutScreen extends Screen {
     private static final float BODY = 6.2f;
     private static final float LINE = 10f;
-    private static final String DISCORD = "https://discord.gg/UUtH9xaU76";
+    private static final String DISCORD = "https://discord.gg/kHhfREbtrF";
 
     private final Screen parent;
     private final long openedAt = System.nanoTime();
     private final List<String> body = new ArrayList<>();
     private final List<String> credits = new ArrayList<>();
     private int x, y, panelWidth, panelHeight, dividerY;
-    private String discordLabel = "Discord: discord.gg/UUtH9xaU76";
+    private String discordLabel = "Discord: discord.gg/kHhfREbtrF";
     private float discordX, discordY, discordWidth, discordHeight = 12f;
 
     AboutScreen(Screen parent) {
@@ -56,7 +56,7 @@ final class AboutScreen extends Screen {
         x = (width - panelWidth) / 2;
         y = Math.max(6, (height - panelHeight) / 2);
         dividerY = Math.round(y + 42 + body.size() * LINE + 5);
-        discordLabel = Text.translatable("menu.somevisuals.about.discord", "discord.gg/UUtH9xaU76").getString();
+        discordLabel = Text.translatable("menu.somevisuals.about.discord", "discord.gg/kHhfREbtrF").getString();
         discordWidth = Fonts.SEMIBOLD.width(discordLabel, BODY) + 10f;
         discordX = x + (panelWidth - discordWidth) / 2f;
         discordY = y + panelHeight - 44;

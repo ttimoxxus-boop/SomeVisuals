@@ -16,7 +16,7 @@ import java.util.Locale;
 
 public final class DiscordPresence {
     public static final String APPLICATION_ID = "1585594037346373635";
-    private static final String DISCORD_URL = "https://discord.gg/UUtH9xaU76";
+    private static final String DISCORD_URL = "https://discord.gg/kHhfREbtrF";
     private static final int OP_HANDSHAKE = 0, OP_FRAME = 1, OP_CLOSE = 2, OP_PING = 3, OP_PONG = 4;
     private static final long REFRESH_MS = 15_000L;
 
@@ -123,7 +123,7 @@ public final class DiscordPresence {
         activity.add("assets", assets);
         JsonArray buttons = new JsonArray();
         JsonObject button = new JsonObject();
-        button.addProperty("label", state.russian ? "Наш Discord" : "Our Discord");
+        button.addProperty("label", "Discord");
         button.addProperty("url", DISCORD_URL);
         buttons.add(button);
         activity.add("buttons", buttons);
