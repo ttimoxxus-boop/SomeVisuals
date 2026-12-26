@@ -66,7 +66,7 @@
         <svg class="icon"><use href="#i-download"/></svg>
         <span id="update-chip-text">Обновить лаунчер</span>
       </button>
-      <p class="version-tag" id="version-tag">v1.10.1 · 4 загрузчика</p>
+      <p class="version-tag" id="version-tag">v1.11.0 · 4 загрузчика</p>
     </div>
   </aside>
 
@@ -254,31 +254,60 @@
       <section id="view-license" class="view" hidden>
         <div class="page-head">
           <h1>Лицензия</h1>
-          <p class="sub">Ключ привязывается к этому компьютеру при первой активации, а срок начинает идти с момента активации. Без действующего ключа Some Visuals не запускается — Vanilla и другие сборки работают как обычно.</p>
+          <p class="sub">Войди в аккаунт Some Visuals — лицензия привяжется к аккаунту и будет работать на этом ПК. Или попробуй гостевой доступ на 3 дня бесплатно без регистрации. Без действующей лицензии Some Visuals не запускается — Vanilla и другие сборки работают как обычно.</p>
         </div>
 
         <div class="license-grid">
           <section class="panel license-status" id="license-status-card" data-tone="idle" aria-live="polite">
             <div class="license-state">
-              <span class="license-mark" aria-hidden="true"><svg class="icon"><use href="#i-key"/></svg></span>
+              <span class="license-mark" aria-hidden="true"><svg class="icon"><use id="license-mark-icon" href="#i-key"/></svg></span>
               <div class="license-state-text">
-                <span class="license-kicker">Статус ключа</span>
-                <h2 id="license-title">Проверяем ключ…</h2>
+                <span class="license-kicker" id="license-kicker">Статус лицензии</span>
+                <h2 id="license-title">Проверяем лицензию…</h2>
               </div>
             </div>
             <p class="license-message" id="license-message"></p>
             <dl class="fact-list license-facts" id="license-facts" hidden></dl>
             <div class="license-actions" id="license-actions" hidden>
               <button id="license-refresh" class="btn" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span id="license-refresh-label">Проверить сейчас</span></button>
-              <button id="license-forget" class="btn ghost" type="button" title="Убрать сохранённый ключ с этого компьютера. Привязка к ПК сохранится.">Забыть ключ</button>
+              <button id="license-forget" class="btn ghost" type="button">Выйти</button>
             </div>
             <p class="hint license-note" id="license-note" hidden></p>
           </section>
 
           <div class="license-side">
-            <section class="panel license-activate">
-              <h2 class="panel-title" id="license-form-title">Активировать ключ</h2>
-              <form id="license-form" novalidate>
+            <section class="panel license-account" id="license-account">
+              <h2 class="panel-title">Вход в аккаунт</h2>
+              <p class="hint" id="license-account-hint">Зарегистрируйся или войди через Google на сайте — лицензия привяжется к аккаунту.</p>
+              <div id="account-login-idle" class="license-choice">
+                <button id="account-login-btn" class="btn primary-btn" type="button"><svg class="icon"><use href="#i-user"/></svg><span id="account-login-btn-label">Войти через браузер</span></button>
+              </div>
+              <div id="account-login-wait" class="license-device" hidden>
+                <div class="license-code-row">
+                  <span class="license-code" id="account-login-code">----</span>
+                  <button id="account-login-copy" class="btn ghost small" type="button"><svg class="icon"><use href="#i-copy"/></svg>Скопировать</button>
+                </div>
+                <p class="hint">Открой сайт, войди или зарегистрируйся и подтверди вход в лаунчере. Код действует 10 минут.</p>
+                <div class="row-actions license-device-actions">
+                  <button id="account-login-open" class="btn primary-btn" type="button"><svg class="icon"><use href="#i-external"/></svg>Открыть сайт</button>
+                  <button id="account-login-cancel" class="btn ghost" type="button">Отменить</button>
+                </div>
+                <p class="hint" id="account-login-status">Ожидаем подтверждение на сайте…</p>
+              </div>
+              <p id="account-login-error" class="error-text" hidden></p>
+            </section>
+
+            <section class="panel license-guest" id="license-guest">
+              <h2 class="panel-title">Гостевой доступ</h2>
+              <p class="hint">3 дня бесплатно без регистрации. Доступ привязан к этому компьютеру и даётся один раз на ПК.</p>
+              <div class="row-actions license-guest-actions">
+                <button id="guest-start-btn" class="btn" type="button"><svg class="icon"><use href="#i-play"/></svg><span id="guest-btn-label">Попробовать 3 дня</span></button>
+              </div>
+            </section>
+
+            <details class="panel license-legacy" id="license-legacy">
+              <summary>У меня есть ключ лицензии</summary>
+              <form id="license-form" class="license-form" novalidate>
                 <label class="field-label" for="license-key">Ключ лицензии</label>
                 <div class="key-field">
                   <span class="key-prefix" aria-hidden="true">SV</span>
@@ -290,15 +319,15 @@
                   <button id="license-submit" class="btn primary-btn" type="submit">Активировать</button>
                 </div>
               </form>
-            </section>
+            </details>
 
             <section class="panel license-help">
               <h2 class="panel-title">Как это работает</h2>
               <ul class="license-steps">
-                <li><strong>Один компьютер</strong><span>Ключ запоминает устройство при первой активации. На другом ПК он уже не сработает — сбросить привязку может только владелец ключей.</span></li>
-                <li><strong>Срок с активации</strong><span>Если ключ выдан на 30 дней, отсчёт начнётся в момент активации. Бессрочный ключ не истекает.</span></li>
-                <li><strong>Проверка при запуске</strong><span>Лаунчер проверяет ключ онлайн при запуске и перед игрой. Без интернета действует сохранённая проверка — до 3 суток.</span></li>
-                <li><strong>Сохраняется при обновлениях</strong><span>Ключ записывается на этот компьютер и переживает обновления лаунчера и мода — вводить его заново не нужно, пока он не истёк или не отозван.</span></li>
+                <li><strong>Аккаунт</strong><span>Зарегистрируйся на сайте скачки через Google или email. Администратор выдаёт лицензию аккаунту, а лаунчер подключается к нему по коду входа.</span></li>
+                <li><strong>Гость на 3 дня</strong><span>Без регистрации можно поиграть 3 дня. Гостевой доступ привязан к ПК, поэтому повторно включить его на этом компьютере не получится.</span></li>
+                <li><strong>Проверка при запуске</strong><span>Лаунчер проверяет лицензию онлайн при запуске и перед игрой. Без интернета действует сохранённая проверка — до 3 суток.</span></li>
+                <li><strong>Старые ключи</strong><span>Ключи SV-XXXXX-… продолжают работать: введи ключ в разделе «У меня есть ключ лицензии».</span></li>
               </ul>
             </section>
           </div>

@@ -33,6 +33,12 @@ struct Claims {
     /// Duration in days at purchase; 0 means perpetual.
     #[serde(default)]
     plan: i64,
+    /// "key", "account" or "guest".
+    #[serde(default)]
+    kind: Option<String>,
+    /// Whether the account currently has an active license.
+    #[serde(default)]
+    lic: Option<bool>,
 }
 
 enum ApiError {
@@ -298,19 +304,42 @@ pub fn fail_status(message: &str) -> Value {
 fn no_license(hwid: &str) -> Value {
     blank_status(
         "none",
-        "Лицензия не активирована. Введи ключ, чтобы играть в Some Visuals.",
+        "Лицензия не активна. Войди в аккаунт или включи гостевой доступ на 3 дня в разделе «Лицензия».",
         hwid,
     )
 }
 
 fn local_status(saved: &SavedLicense, claims: &Claims, offline: bool) -> Value {
     let now = unix_now();
-    let (state, valid, message) = if claims.exp.map(|e| e <= now).unwrap_or(false) {
+    let kind = claims.kind.as_deref().unwrap_or("key");
+    let account_has_license = claims.lic.unwrap_or(true);
+
+    let (state, valid, message) = if kind == "account" && !account_has_license {
         (
-            "expired",
+            "no_license",
             false,
-            "Срок действия лицензии истёк. Продли лицензию или введи новый ключ.",
+            "Аккаунт подтверждён, но лицензия ещё не выдана. Попроси администратора выдать лицензию.",
         )
+    } else if claims.exp.map(|e| e <= now).unwrap_or(false) {
+        if kind == "guest" {
+            (
+                "trial_expired",
+                false,
+                "Гостевой доступ на 3 дня закончился. Зарегистрируй аккаунт, чтобы продолжить играть.",
+            )
+        } else if kind == "account" {
+            (
+                "expired",
+                false,
+                "Срок действия лицензии аккаунта истёк. Попроси администратора продлить лицензию.",
+            )
+        } else {
+            (
+                "expired",
+                false,
+                "Срок действия лицензии истёк. Продли лицензию или введи новый ключ.",
+            )
+        }
     } else if claims.tok_exp <= now {
         (
             "offline_expired",
@@ -328,10 +357,18 @@ fn local_status(saved: &SavedLicense, claims: &Claims, offline: bool) -> Value {
     };
 
     let info = &saved.info;
+    let default_masked = match kind {
+        "account" => info
+            .get("email")
+            .and_then(Value::as_str)
+            .unwrap_or("Аккаунт"),
+        "guest" => "Гостевой доступ",
+        _ => "SV-•••••",
+    };
     let key_masked = info
         .get("keyMasked")
         .and_then(Value::as_str)
-        .unwrap_or("SV-•••••");
+        .unwrap_or(default_masked);
     let duration = match info.get("durationDays") {
         Some(Value::Number(n)) => Value::Number(n.clone()),
         _ if claims.plan > 0 => json!(claims.plan),
@@ -339,12 +376,18 @@ fn local_status(saved: &SavedLicense, claims: &Claims, offline: bool) -> Value {
     };
     let activated_at = info
         .get("activatedAt")
+        .or_else(|| info.get("grantedAt"))
+        .or_else(|| info.get("trialStartedAt"))
         .cloned()
         .unwrap_or(Value::Null);
-    let days_left = claims
-        .exp
-        .map(|e| (((e - now) as f64) / 86_400.0).ceil() as i64)
-        .filter(|d| *d > 0);
+    let days_left = if valid {
+        claims
+            .exp
+            .map(|e| (((e - now) as f64) / 86_400.0).ceil() as i64)
+            .filter(|d| *d > 0)
+    } else {
+        None
+    };
 
     json!({
         "state": state,
@@ -352,11 +395,15 @@ fn local_status(saved: &SavedLicense, claims: &Claims, offline: bool) -> Value {
         "offline": offline && valid,
         "hasToken": true,
         "message": message,
+        "kind": kind,
         "keyMasked": key_masked,
-        "perpetual": claims.exp.is_none(),
+        "email": info.get("email").cloned().unwrap_or(Value::Null),
+        "name": info.get("name").cloned().unwrap_or(Value::Null),
+        "picture": info.get("picture").cloned().unwrap_or(Value::Null),
+        "perpetual": claims.exp.is_none() && (kind != "account" || account_has_license),
         "durationDays": duration,
         "activatedAt": activated_at,
-        "expiresAt": claims.exp.map(iso_utc),
+        "expiresAt": claims.exp.filter(|_| kind != "account" || account_has_license).map(iso_utc),
         "daysLeft": days_left,
         "tokenExpiresAt": iso_utc(claims.tok_exp),
         "hwidShort": short_hwid(&claims.hwid),
@@ -421,6 +468,113 @@ pub fn activate(key: &str) -> Result<Value, String> {
     }
 }
 
+fn save_token_response(response: Value, hwid: &str, offline: bool) -> Result<Value, String> {
+    let token = response
+        .get("token")
+        .and_then(Value::as_str)
+        .ok_or("Сервер не вернул токен доступа. Попробуй позже.")?
+        .to_string();
+    let info = response.get("license").cloned().unwrap_or(Value::Null);
+    let saved = SavedLicense {
+        token,
+        info,
+        saved_at: unix_now(),
+    };
+    let Some(claims) = verify_token(&saved.token, hwid) else {
+        return Err("Сервер вернул некорректный токен доступа. Попробуй позже.".into());
+    };
+    save_saved(&saved)?;
+    Ok(local_status(&saved, &claims, offline))
+}
+
+fn offline_fallback(saved: &SavedLicense, claims: &Claims, hwid: &str) -> Value {
+    let cached = local_status(saved, claims, true);
+    if cached["valid"].as_bool() == Some(true) {
+        return cached;
+    }
+    if matches!(
+        cached["state"].as_str(),
+        Some("no_license" | "trial_expired" | "expired" | "revoked")
+    ) {
+        return cached;
+    }
+    blank_status(
+        "offline_expired",
+        "Нет связи с сервером лицензий, а срок офлайн-проверки истёк. Подключи интернет и нажми «Проверить».",
+        hwid,
+    )
+}
+
+/// Starts a 3-day guest trial bound to this PC (or resumes the active one).
+pub fn guest_start() -> Result<Value, String> {
+    let hwid = hwid()?;
+    match post("/api/guest/start", &json!({ "hwid": hwid })) {
+        Ok(response) => save_token_response(response, &hwid, false),
+        Err(ApiError::Api { message, .. }) => Err(message),
+        Err(ApiError::Network(_)) => {
+            Err("Нет связи с сервером лицензий. Проверь интернет и попробуй ещё раз.".into())
+        }
+    }
+}
+
+/// Starts a browser-based account login (device code flow).
+pub fn login_start() -> Result<Value, String> {
+    let hwid = hwid()?;
+    match post("/api/auth/device/start", &json!({ "hwid": hwid })) {
+        Ok(response) => {
+            let device_code = response
+                .get("deviceCode")
+                .and_then(Value::as_str)
+                .ok_or("Сервер не выдал код входа. Попробуй ещё раз.")?;
+            let user_code = response
+                .get("userCode")
+                .and_then(Value::as_str)
+                .ok_or("Сервер не выдал код входа. Попробуй ещё раз.")?;
+            let url = response
+                .get("verifyUrl")
+                .and_then(Value::as_str)
+                .ok_or("Сервер не вернул ссылку для входа. Попробуй ещё раз.")?;
+            Ok(json!({
+                "deviceCode": device_code,
+                "userCode": user_code,
+                "url": url,
+                "expiresIn": response.get("expiresIn").cloned().unwrap_or(json!(600)),
+            }))
+        }
+        Err(ApiError::Api { message, .. }) => Err(message),
+        Err(ApiError::Network(_)) => {
+            Err("Нет связи с сервером лицензий. Проверь интернет и попробуй ещё раз.".into())
+        }
+    }
+}
+
+/// Polls a pending account login. Returns `{"poll":"pending"}` until the user
+/// confirms the code on the website, then saves the account token.
+pub fn login_poll(device_code: &str) -> Result<Value, String> {
+    let device_code = device_code.trim();
+    if device_code.is_empty() {
+        return Err("Сессия входа не найдена. Начни вход заново.".into());
+    }
+    let hwid = hwid()?;
+    match post(
+        "/api/auth/device/poll",
+        &json!({ "deviceCode": device_code, "hwid": hwid }),
+    ) {
+        Ok(response) => {
+            if response.get("status").and_then(Value::as_str) == Some("pending") {
+                return Ok(json!({ "poll": "pending" }));
+            }
+            let mut status = save_token_response(response, &hwid, false)?;
+            if let Some(obj) = status.as_object_mut() {
+                obj.insert("poll".to_string(), Value::String("approved".to_string()));
+            }
+            Ok(status)
+        }
+        Err(ApiError::Api { message, .. }) => Err(message),
+        Err(ApiError::Network(_)) => Ok(json!({ "poll": "pending" })),
+    }
+}
+
 /// Refreshes the saved token online; falls back to the cached offline token
 /// when the server is unreachable.
 pub fn refresh() -> Value {
@@ -463,42 +617,31 @@ pub fn refresh() -> Value {
             local_status(&updated, &new_claims, false)
         }
         Err(ApiError::Api { code, message, .. }) => {
+            if code == "trial_expired" {
+                return local_status(&saved, &claims, false);
+            }
             if matches!(
                 code.as_str(),
-                "revoked" | "expired" | "invalid_token" | "invalid_key" | "hwid_mismatch"
+                "revoked"
+                    | "expired"
+                    | "invalid_token"
+                    | "invalid_key"
+                    | "hwid_mismatch"
+                    | "account_missing"
+                    | "account_blocked"
             ) {
                 clear_saved();
             }
             let state = match code.as_str() {
                 "revoked" => "revoked",
                 "expired" => "expired",
-                "busy" => {
-                    let cached = local_status(&saved, &claims, true);
-                    if cached["valid"].as_bool() == Some(true) {
-                        return cached;
-                    }
-                    "offline_expired"
-                }
+                "account_blocked" => "blocked",
+                "busy" => return offline_fallback(&saved, &claims, &hwid),
                 _ => "invalid",
             };
             blank_status(state, &message, &hwid)
         }
-        Err(ApiError::Network(_)) => {
-            let cached = local_status(&saved, &claims, true);
-            if cached["valid"].as_bool() == Some(true) {
-                return cached;
-            }
-            let expired = claims.exp.map(|e| e <= unix_now()).unwrap_or(false);
-            if expired {
-                cached
-            } else {
-                blank_status(
-                    "offline_expired",
-                    "Нет связи с сервером лицензий, а срок офлайн-проверки истёк. Подключи интернет и нажми «Проверить».",
-                    &hwid,
-                )
-            }
-        }
+        Err(ApiError::Network(_)) => offline_fallback(&saved, &claims, &hwid),
     }
 }
 
@@ -519,7 +662,7 @@ pub fn ensure_for_launch() -> Result<(), String> {
     }
     let state = status["state"].as_str().unwrap_or("");
     let message = match state {
-        "none" => "Лицензия не активирована. Открой раздел «Лицензия» и введи ключ, чтобы играть в Some Visuals.".to_string(),
+        "none" => "Лицензия не активна. Открой раздел «Лицензия» и войди в аккаунт или включи гостевой доступ на 3 дня.".to_string(),
         _ => status
             .get("message")
             .and_then(Value::as_str)

@@ -369,7 +369,9 @@ pub fn open_url(url: &str) -> Result<()> {
     if parsed.scheme() != "https"
         || !(host == "www.microsoft.com"
             || host.ends_with(".microsoft.com")
-            || host.ends_with(".microsoftonline.com"))
+            || host.ends_with(".microsoftonline.com")
+            || host == "somevisuals.netlify.app"
+            || host == "some-visuals.netlify.app")
     {
         return Err("Недопустимая ссылка".into());
     }

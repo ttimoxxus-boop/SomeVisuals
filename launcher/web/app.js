@@ -69,6 +69,10 @@ const state = {
     valid: false,
     offline: false,
     hasToken: false,
+    kind: '',
+    email: null,
+    name: null,
+    picture: null,
     perpetual: false,
     message: '',
     keyMasked: '',
@@ -76,12 +80,16 @@ const state = {
     activatedAt: null,
     expiresAt: null,
     daysLeft: null,
+    trialStartedAt: null,
     tokenExpiresAt: null,
     hwidShort: '',
     tokenTtlNote: '',
   },
   licenseBusy: false,
   licenseActivating: false,
+  guestBusy: false,
+  licenseLogin: { phase: 'idle', deviceCode: '', userCode: '', url: '', error: '' },
+  licensePollTimer: 0,
 };
 
 let theme = { ...DEFAULT_THEME };
@@ -870,7 +878,7 @@ async function launchGame() {
     if (!lic || !lic.valid) {
       setHeadStatus('err', 'Лицензия не активна');
       switchView('license');
-      toast((lic && lic.message) || 'Лицензия не активна. Введи ключ в разделе «Лицензия».', kindForLicense(lic), 6500);
+      toast((lic && lic.message) || 'Лицензия не активна. Войди в аккаунт или включи гостевой доступ в разделе «Лицензия».', kindForLicense(lic), 6500);
       return;
     }
   }
@@ -927,11 +935,14 @@ const LICENSE_DATE = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: '
 const LICENSE_DATETIME = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const LICENSE_TITLES = {
   active: 'Лицензия активна',
-  none: 'Ключ не активирован',
-  expired: 'Срок действия истёк',
+  none: 'Лицензия не активирована',
+  no_license: 'Лицензия не выдана',
+  expired: 'Срок лицензии истёк',
   revoked: 'Ключ отозван',
   offline_expired: 'Нужна проверка онлайн',
-  invalid: 'Ключ не подходит этому ПК',
+  invalid: 'Данные лицензии не подходят этому ПК',
+  trial_expired: 'Гостевой доступ истёк',
+  blocked: 'Аккаунт заблокирован',
 };
 
 function plural(n, one, few, many) {
@@ -966,12 +977,16 @@ function licenseTone(lic) {
   if (!lic || lic.state === 'loading') return 'idle';
   if (lic.valid) return lic.offline ? 'warn' : 'ok';
   if (lic.state === 'none') return 'idle';
-  if (lic.state === 'offline_expired') return 'warn';
-  return 'err';
+  if (lic.state === 'invalid' || lic.state === 'blocked') return 'err';
+  return 'warn';
 }
 
 function kindForLicense(lic) {
-  return licenseTone(lic) === 'err' ? 'err' : 'warn';
+  const tone = licenseTone(lic);
+  if (tone === 'err') return 'err';
+  if (tone === 'ok') return 'ok';
+  if (tone === 'idle') return 'info';
+  return 'warn';
 }
 
 function licenseSummary() {
@@ -979,13 +994,20 @@ function licenseSummary() {
   if (!lic || lic.state === 'loading') return 'Проверяется…';
   if (lic.valid) {
     if (lic.offline) return 'Активна · офлайн-проверка';
+    if (lic.kind === 'guest') {
+      const d = Number(lic.daysLeft) || 0;
+      return `Гость · ${daysText(d)}`;
+    }
     if (lic.perpetual) return 'Активна · бессрочно';
     const d = Number(lic.daysLeft) || 0;
     return `Активна · ${daysText(d)}`;
   }
-  if (lic.state === 'none') return 'Не активирована';
+  if (lic.state === 'none') return 'Вход не выполнен';
+  if (lic.state === 'no_license') return 'Нет лицензии';
+  if (lic.state === 'trial_expired') return 'Гость истёк';
   if (lic.state === 'expired') return 'Срок истёк';
-  if (lic.state === 'revoked') return 'Отозвана';
+  if (lic.state === 'revoked') return 'Ключ отозван';
+  if (lic.state === 'blocked') return 'Аккаунт заблокирован';
   if (lic.state === 'offline_expired') return 'Нужна проверка онлайн';
   return 'Не активна';
 }
@@ -1002,9 +1024,31 @@ function licenseBody(raw) {
   return out;
 }
 
+const LICENSE_EMPTY = {
+  state: 'loading',
+  valid: false,
+  offline: false,
+  hasToken: false,
+  kind: '',
+  email: null,
+  name: null,
+  picture: null,
+  perpetual: false,
+  message: '',
+  keyMasked: '',
+  durationDays: null,
+  activatedAt: null,
+  expiresAt: null,
+  daysLeft: null,
+  trialStartedAt: null,
+  tokenExpiresAt: null,
+  hwidShort: '',
+  tokenTtlNote: '',
+};
+
 function applyLicense(status) {
   if (!status || typeof status !== 'object') return;
-  state.license = Object.assign({}, state.license, status);
+  state.license = Object.assign({}, LICENSE_EMPTY, status);
   renderLicense();
   if (isVisuals()) renderPlay();
 }
@@ -1035,21 +1079,65 @@ function renderLicense() {
   if (lic.state === 'active' && lic.offline) title = 'Лицензия активна · офлайн-проверка';
   $('license-title').textContent = title;
 
+  const kind = lic.kind || '';
+  const isAccount = kind === 'account';
+  const isGuest = kind === 'guest';
+
+  const kicker = $('license-kicker');
+  if (kicker) {
+    kicker.textContent = isAccount ? 'Аккаунт Some Visuals' : isGuest ? 'Гостевой доступ' : kind === 'key' ? 'Ключ лицензии' : 'Статус лицензии';
+  }
+  const markIcon = $('license-mark-icon');
+  if (markIcon) markIcon.setAttribute('href', isAccount ? '#i-user' : isGuest ? '#i-spark' : '#i-key');
+
   let message = lic.message || '';
   if (!message) {
-    if (lic.state === 'active') message = 'Ключ привязан к этому компьютеру. Можно запускать Some Visuals.';
-    else if (lic.state === 'none') message = 'Введи ключ лицензии справа — он активируется на этом ПК и запомнит его.';
+    if (lic.state === 'active') {
+      if (isAccount) message = 'Лицензия аккаунта активна на этом ПК. Можно запускать Some Visuals.';
+      else if (isGuest) message = 'Гостевой доступ активен на этом ПК. Можно запускать Some Visuals.';
+      else message = 'Ключ привязан к этому компьютеру. Можно запускать Some Visuals.';
+    } else if (lic.state === 'none') {
+      message = 'Войди в аккаунт или включи гостевой доступ на 3 дня — без лицензии Some Visuals не запускается.';
+    } else if (lic.state === 'no_license') {
+      message = 'Аккаунт подтверждён, но лицензия ещё не выдана. Попроси администратора выдать лицензию.';
+    }
   }
   $('license-message').textContent = message;
 
   const factsEl = $('license-facts');
   if (lic.hasToken) {
     const rows = [];
-    if (lic.keyMasked) rows.push(['Ключ', lic.keyMasked, true]);
-    rows.push(['Срок', lic.perpetual ? 'Бессрочно' : `до ${formatLicenseDate(lic.expiresAt)}`]);
-    rows.push(['Осталось', lic.perpetual ? 'Не истекает' : (lic.daysLeft ? daysText(lic.daysLeft) : '—')]);
-    if (lic.hwidShort) rows.push(['Привязан к ПК', `${lic.hwidShort}…`, true]);
-    if (lic.tokenExpiresAt) rows.push(['Офлайн-проверка', `до ${formatLicenseDateTime(lic.tokenExpiresAt)}`]);
+    if (isAccount) {
+      rows.push(['Аккаунт', lic.email || '—', true]);
+      if (lic.name) rows.push(['Имя', lic.name]);
+      if (lic.valid) {
+        rows.push(['Лицензия', lic.perpetual ? 'Бессрочно' : `до ${formatLicenseDate(lic.expiresAt)}`]);
+        rows.push(['Осталось', lic.perpetual ? 'Не истекает' : (lic.daysLeft ? daysText(lic.daysLeft) : '—')]);
+        if (lic.activatedAt) rows.push(['Выдана', formatLicenseDate(lic.activatedAt)]);
+      } else if (lic.state === 'no_license') {
+        rows.push(['Лицензия', 'Не выдана']);
+      } else if (lic.state === 'blocked') {
+        rows.push(['Лицензия', 'Аккаунт заблокирован']);
+      } else {
+        rows.push(['Лицензия', 'Не активна']);
+      }
+      if (lic.hwidShort) rows.push(['Привязана к ПК', `${lic.hwidShort}…`, true]);
+      if (lic.tokenExpiresAt) rows.push(['Офлайн-проверка', `до ${formatLicenseDateTime(lic.tokenExpiresAt)}`]);
+    } else if (isGuest) {
+      rows.push(['Доступ', lic.valid ? 'Гостевой · 3 дня' : 'Гостевой · истёк']);
+      if (lic.activatedAt) rows.push(['Начало', formatLicenseDateTime(lic.activatedAt)]);
+      if (lic.expiresAt) rows.push(['Срок', `до ${formatLicenseDate(lic.expiresAt)}`]);
+      rows.push(['Осталось', lic.valid ? (lic.daysLeft ? daysText(lic.daysLeft) : '—') : '0 дней']);
+      if (lic.hwidShort) rows.push(['Привязан к ПК', `${lic.hwidShort}…`, true]);
+      if (lic.tokenExpiresAt) rows.push(['Офлайн-проверка', `до ${formatLicenseDateTime(lic.tokenExpiresAt)}`]);
+    } else {
+      if (lic.keyMasked) rows.push(['Ключ', lic.keyMasked, true]);
+      rows.push(['Срок', lic.perpetual ? 'Бессрочно' : `до ${formatLicenseDate(lic.expiresAt)}`]);
+      rows.push(['Осталось', lic.perpetual ? 'Не истекает' : (lic.daysLeft ? daysText(lic.daysLeft) : '—')]);
+      if (lic.activatedAt) rows.push(['Активирован', formatLicenseDate(lic.activatedAt)]);
+      if (lic.hwidShort) rows.push(['Привязан к ПК', `${lic.hwidShort}…`, true]);
+      if (lic.tokenExpiresAt) rows.push(['Офлайн-проверка', `до ${formatLicenseDateTime(lic.tokenExpiresAt)}`]);
+    }
     setFacts(factsEl, rows);
     factsEl.hidden = false;
   } else {
@@ -1061,7 +1149,14 @@ function renderLicense() {
   actions.hidden = !lic.hasToken;
   $('license-refresh').disabled = state.licenseBusy;
   $('license-refresh-label').textContent = state.licenseBusy ? 'Проверяем…' : 'Проверить сейчас';
-  $('license-forget').disabled = state.licenseBusy;
+  const forgetBtn = $('license-forget');
+  forgetBtn.disabled = state.licenseBusy;
+  forgetBtn.textContent = isAccount ? 'Выйти из аккаунта' : isGuest ? 'Убрать с ПК' : 'Забыть ключ';
+  forgetBtn.title = isAccount
+    ? 'Выйти из аккаунта на этом компьютере. Лицензия останется за аккаунтом.'
+    : isGuest
+      ? 'Убрать гостевой вход с этого компьютера. Пока срок не истёк, можно войти снова.'
+      : 'Убрать сохранённый ключ с этого компьютера. Привязка к ПК сохранится.';
 
   const note = $('license-note');
   if (lic.hasToken && lic.tokenTtlNote) {
@@ -1078,12 +1173,62 @@ function renderLicense() {
   }
 
   const activating = state.licenseActivating;
-  $('license-form-title').textContent = lic.valid ? 'Сменить ключ' : 'Активировать ключ';
-  $('license-form-hint').textContent = lic.valid
-    ? 'Новый ключ заменит текущий на этом компьютере.'
+  $('license-form-hint').textContent = lic.hasToken
+    ? 'Новый ключ заменит текущую лицензию на этом компьютере.'
     : 'Формат: SV-XXXXX-XXXXX-XXXXX-XXXXX. Ключ можно вставить целиком.';
   $('license-submit').disabled = activating;
   $('license-key').disabled = activating;
+
+  renderLicensePanels(lic);
+}
+
+function renderLicensePanels(lic) {
+  const login = state.licenseLogin;
+  const waiting = login.phase === 'waiting';
+  const starting = login.phase === 'starting';
+  const isAccount = lic.hasToken && lic.kind === 'account';
+
+  $('license-account-hint').textContent = isAccount
+    ? `Вы вошли как ${lic.email || 'аккаунт'}. Лицензия привязана к аккаунту; чтобы сменить аккаунт, выйди из текущего.`
+    : 'Зарегистрируйся или войди через Google на сайте — лицензия привяжется к аккаунту.';
+
+  $('account-login-idle').hidden = waiting || isAccount;
+  $('account-login-wait').hidden = !waiting;
+  const loginBtn = $('account-login-btn');
+  if (loginBtn) {
+    loginBtn.disabled = starting;
+    const label = $('account-login-btn-label');
+    if (label) label.textContent = starting ? 'Получаем код…' : (login.error ? 'Повторить вход' : 'Войти через браузер');
+  }
+
+  const errEl = $('account-login-error');
+  if (errEl) {
+    errEl.textContent = login.error || '';
+    errEl.hidden = !login.error || waiting;
+  }
+
+  if (waiting) {
+    $('account-login-code').textContent = login.userCode || '----';
+    $('account-login-status').textContent = 'Ожидаем подтверждение на сайте…';
+  }
+
+  const guestBtn = $('guest-start-btn');
+  if (guestBtn) {
+    const guestActive = lic.hasToken && lic.kind === 'guest' && lic.valid;
+    const guestUsed = lic.hasToken && lic.kind === 'guest' && lic.state === 'trial_expired';
+    const guestLocked = guestActive || guestUsed || state.guestBusy || (lic.valid && lic.kind !== 'guest');
+    guestBtn.disabled = guestLocked;
+    const label = $('guest-btn-label');
+    if (label) {
+      label.textContent = state.guestBusy
+        ? 'Подключаем…'
+        : guestActive
+          ? 'Гостевой доступ активен'
+          : guestUsed
+            ? 'Гостевой доступ уже использован'
+            : 'Попробовать 3 дня';
+    }
+  }
 }
 
 async function refreshLicense(manual = false) {
@@ -1111,6 +1256,113 @@ async function initLicense() {
     applyLicense(await invoke('license_status'));
   } catch (err) { /* keep loading state */ }
   refreshLicense(false);
+}
+
+function stopAccountLoginTimer() {
+  if (state.licensePollTimer) {
+    clearInterval(state.licensePollTimer);
+    state.licensePollTimer = 0;
+  }
+}
+
+function resetAccountLogin() {
+  stopAccountLoginTimer();
+  state.licenseLogin = { phase: 'idle', deviceCode: '', userCode: '', url: '', error: '' };
+}
+
+async function openAccountLoginUrl() {
+  const login = state.licenseLogin;
+  if (!login.url) return;
+  try {
+    await invoke('open_url', { url: login.url });
+  } catch (err) {
+    toast(`Не удалось открыть браузер: ${err}`, 'err');
+  }
+}
+
+async function startAccountLogin() {
+  if (state.licenseLogin.phase === 'starting' || state.licenseLogin.phase === 'waiting') return;
+  stopAccountLoginTimer();
+  state.licenseLogin = { phase: 'starting', deviceCode: '', userCode: '', url: '', error: '' };
+  renderLicense();
+  try {
+    const res = await invoke('account_login_start');
+    state.licenseLogin = {
+      phase: 'waiting',
+      deviceCode: res.deviceCode || '',
+      userCode: res.userCode || '',
+      url: res.url || '',
+      error: '',
+    };
+    renderLicense();
+    openAccountLoginUrl();
+    stopAccountLoginTimer();
+    state.licensePollTimer = setInterval(pollAccountLogin, 2000);
+  } catch (err) {
+    state.licenseLogin = { phase: 'idle', deviceCode: '', userCode: '', url: '', error: String(err) };
+    renderLicense();
+    toast(String(err), 'err', 5500);
+  }
+}
+
+async function pollAccountLogin() {
+  const login = state.licenseLogin;
+  if (login.phase !== 'waiting' || !login.deviceCode) return;
+  try {
+    const res = await invoke('account_login_poll', { deviceCode: login.deviceCode });
+    if (state.licenseLogin.phase !== 'waiting' || state.licenseLogin.deviceCode !== login.deviceCode) return;
+    if (res && res.poll === 'approved') {
+      resetAccountLogin();
+      delete res.poll;
+      applyLicense(res);
+      if (res.valid) toast(`Вход выполнен: ${res.email || 'аккаунт'}`, 'ok', 4200);
+      else toast(res.message || 'Вход выполнен, но лицензия аккаунту не выдана', 'warn', 5500);
+      renderLicense();
+    }
+  } catch (err) {
+    if (state.licenseLogin.phase !== 'waiting' || state.licenseLogin.deviceCode !== login.deviceCode) return;
+    resetAccountLogin();
+    state.licenseLogin.error = String(err);
+    renderLicense();
+    toast(String(err), 'err', 5500);
+  }
+}
+
+function cancelAccountLogin() {
+  if (state.licenseLogin.phase !== 'starting' && state.licenseLogin.phase !== 'waiting') return;
+  resetAccountLogin();
+  renderLicense();
+}
+
+async function copyAccountCode() {
+  const code = state.licenseLogin.userCode;
+  if (!code) return;
+  try {
+    await navigator.clipboard.writeText(code);
+    toast('Код скопирован', 'ok', 2000);
+  } catch (err) {
+    toast('Не удалось скопировать код — выдели его вручную', 'warn');
+  }
+}
+
+async function startGuest() {
+  if (state.guestBusy) return;
+  const lic = state.license;
+  if (lic.hasToken && lic.kind === 'guest' && lic.valid) return;
+  resetAccountLogin();
+  state.guestBusy = true;
+  renderLicense();
+  try {
+    const res = await invoke('guest_start');
+    applyLicense(res);
+    if (res.valid) toast('Гостевой доступ на 3 дня активирован', 'ok', 4200);
+    else toast(res.message || 'Гостевой доступ не активирован', kindForLicense(res), 5200);
+  } catch (err) {
+    toast(String(err), 'err', 5500);
+  } finally {
+    state.guestBusy = false;
+    renderLicense();
+  }
 }
 
 async function submitLicense(event) {
@@ -1152,10 +1404,18 @@ async function submitLicense(event) {
 
 async function forgetLicense() {
   if (state.licenseBusy) return;
+  const prevKind = state.license.kind;
+  const hadLogin = state.licenseLogin.phase !== 'idle';
+  if (hadLogin) resetAccountLogin();
   try {
     const res = await invoke('license_forget');
     applyLicense(res);
-    toast('Ключ удалён с этого компьютера', 'info', 3400);
+    const message = prevKind === 'account'
+      ? 'Вы вышли из аккаунта на этом компьютере'
+      : prevKind === 'guest'
+        ? 'Гостевой вход убран с этого компьютера'
+        : 'Ключ удалён с этого компьютера';
+    toast(message, 'info', 3400);
   } catch (err) {
     toast(String(err), 'err');
   }
@@ -2405,6 +2665,11 @@ function bindEvents() {
   };
   $('license-refresh').onclick = () => refreshLicense(true);
   $('license-forget').onclick = forgetLicense;
+  $('account-login-btn').onclick = startAccountLogin;
+  $('account-login-open').onclick = openAccountLoginUrl;
+  $('account-login-copy').onclick = copyAccountCode;
+  $('account-login-cancel').onclick = cancelAccountLogin;
+  $('guest-start-btn').onclick = startGuest;
 
   $('offline-form').onsubmit = submitOffline;
   $('ms-login').onclick = startMicrosoft;

@@ -611,6 +611,21 @@ fn license_forget() -> Value {
     license::forget()
 }
 
+#[tauri::command]
+async fn guest_start() -> Result<Value, String> {
+    run(license::guest_start).await
+}
+
+#[tauri::command]
+async fn account_login_start() -> Result<Value, String> {
+    run(license::login_start).await
+}
+
+#[tauri::command]
+async fn account_login_poll(device_code: String) -> Result<Value, String> {
+    run(move || license::login_poll(&device_code)).await
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -651,7 +666,10 @@ fn main() {
             license_status,
             license_activate,
             license_refresh,
-            license_forget
+            license_forget,
+            guest_start,
+            account_login_start,
+            account_login_poll
         ])
         .run(tauri::generate_context!())
         .expect("Some Visuals Launcher failed to start");
