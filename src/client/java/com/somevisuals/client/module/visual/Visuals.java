@@ -59,6 +59,7 @@ public final class Visuals {
         public final ColorSetting fog = add(new ColorSetting("Оттенок тумана", 0x609BABD7));
         public final ModeSetting skyStyle = add(new ModeSetting("Небо", "Шейдерное", "Обычное"));
         public final ModeSetting time = add(new ModeSetting("Время", "Сервер", "Рассвет", "День", "Закат", "Ночь"));
+        public final ModeSetting weather = add(new ModeSetting("Погода", "Сервер", "Ясно", "Дождь", "Гроза"));
         public final BooleanSetting removeFog = flag("Убрать туман", true);
         public final BooleanSetting removeSun = flag("Убрать солнце", true);
         public final BooleanSetting overrideLight = flag("Своя яркость", true);
